@@ -35,3 +35,4 @@ The LLM prompts below were used with auto-selected Github Copilot standard model
 - Split DOSING_RESULT_MISSED_OR_REMOVED into MISSED, UNSCHEDULED_REMOVAL and UNEXPECTED_INCREASE (sign of the deviation outside a window) with host tests (Claude Code, Claude Opus 5.5)
 - Add Pi logging module (non-variadic log_info/warn/error, health data filter, start-up version message, low-priority non-blocking log thread) with host tests (Claude Code, Claude Opus 5.5)
 - Limit MISRA checks to the product source code and exclude build and test paths.
+- Define a tolerance percentage as a configurable option for filling-check and dose comparison.

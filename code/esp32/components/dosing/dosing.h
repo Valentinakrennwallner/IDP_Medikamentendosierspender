@@ -17,8 +17,10 @@
  * local midnight, weights are milligrams.
  */
 
-/* Allowed deviation for "weight corresponds to" comparisons. */
-#define DOSING_TOLERANCE_MILLIGRAMS 20
+/* ESP-IDF Kconfig value; host builds use the Kconfig default. */
+#ifndef DOSING_TOLERANCE_PERCENTAGE
+#define DOSING_TOLERANCE_PERCENTAGE 5
+#endif
 /*
  * Weight of the lightest tablet. A wrong amount whose deviation from the
  * target is smaller than this is shown blue instead of red (Requirement 1.8).
@@ -79,6 +81,7 @@ typedef enum
  * Returns 0 on success, -1 if the schedule is invalid: empty, unordered,
  * more than DOSING_MAX_INTAKES intakes, overlapping intake windows, a
  * window ending after midnight, or a total above the load cell capacity.
+ * Design Document, Chapter 3, Table 6, and Chapter 6, Section 6.1,
  * Requirement 2.11.
  */
 int dosing_table_create(const startup_daily_schedule_t *schedule,
@@ -86,7 +89,8 @@ int dosing_table_create(const startup_daily_schedule_t *schedule,
 
 /*
  * Check the start-up filling: the measured weight must correspond to the sum
- * of all target weights of the day. Requirement 2.9.
+ * of all target weights of the day. Design Document, Chapter 6, Section 6.1,
+ * Requirement 2.9.
  */
 bool dosing_filling_is_correct(const dosing_table_t *table,
                                int32_t weight_milligrams);
@@ -94,14 +98,18 @@ bool dosing_filling_is_correct(const dosing_table_t *table,
 /*
  * Compare the measured weight with the row for the current time.
  * Returns 0 on success, -1 on invalid arguments.
- * Requirements 1.6, 1.8, 2.12 and 2.13.
+ * Design Document, Chapter 6, Section 6.1, Requirements 1.6, 1.8, 2.12
+ * and 2.13.
  */
 int dosing_evaluate(const dosing_table_t *table,
                     uint32_t now_seconds,
                     int32_t weight_milligrams,
                     dosing_result_t *result);
 
-/* True for results that must be reported as a warning (Requirement 2.13). */
+/*
+ * True for results that must be reported as a warning.
+ * Design Document, Chapter 6, Section 6.1, Requirement 2.13.
+ */
 bool dosing_result_is_deviation(dosing_result_t result);
 
 #endif

@@ -180,6 +180,24 @@ if(BUILD_TESTING)
     )
     add_test(NAME dosing_tests COMMAND dosing_test)
 
+    add_executable(dosing_tolerance_test
+        ../esp32/test/dosing_tolerance_test.c
+        ../esp32/components/dosing/dosing.c
+        ../protocol/src/startup_message.c
+    )
+    target_include_directories(dosing_tolerance_test PRIVATE
+        ../protocol/include
+    )
+    target_compile_definitions(dosing_tolerance_test PRIVATE
+        DOSING_TOLERANCE_PERCENTAGE=10
+    )
+    target_compile_options(dosing_tolerance_test PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+    add_test(NAME dosing_tolerance_tests COMMAND dosing_tolerance_test)
+
     add_executable(report_message_test
         test/report_message_test.c
         ../protocol/src/report_message.c

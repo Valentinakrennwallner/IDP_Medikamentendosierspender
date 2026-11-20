@@ -8,8 +8,8 @@
 #         -P check.cmake
 #
 # - Only production code of the selected device and the shared protocol is
-#   checked (test code and mocks are excluded). Include paths and defines are
-#   taken from the build's compile_commands.json.
+#   checked. Build, test, and mock directories are excluded. Include paths and
+#   defines are taken from the build's compile_commands.json.
 # - Findings are classified with rule_categories.txt (rule numbers and
 #   categories only). The test FAILS on Mandatory findings, as required by
 #   the assignment. Required and Advisory findings are listed and written to
@@ -107,6 +107,15 @@ set(CPPCHECK_ARGUMENTS
 foreach(FILTER IN LISTS FILE_FILTERS)
     list(APPEND CPPCHECK_ARGUMENTS "--file-filter=${FILTER}")
 endforeach()
+# Do not analyse generated sources or test and mock translation units, even if
+# they are present in the compilation database.
+list(APPEND CPPCHECK_ARGUMENTS
+    -i "${REPORT_DIR}"
+    -i build
+    -i test
+    -i tests
+    -i mocks
+)
 # Skip only the advisory rules with a deviation record in
 # docs/misra-deviations.md (the misra_deviation_list test checks that the
 # list and the records match).

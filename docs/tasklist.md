@@ -41,11 +41,11 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 | 9 | Serial calibration | ESP32 | done (Valentina) |
 | 10 | Measurement with retries | ESP32 | done (Johannes) |
 | 11 | Sensor-fault state | ESP32 | done (Johannes) |
-| 12 | Filling check | ESP32 | partial |
-| 13 | Expected-weight table | ESP32 | partial |
-| 14 | Dose evaluation | ESP32 | partial |
+| 12 | Filling check | ESP32 | done (ESP32, hardware-tested); end-to-end test with Pi pending (task 27) |
+| 13 | Expected-weight table | ESP32 | done (ESP32, hardware-tested) |
+| 14 | Dose evaluation | ESP32 | done (ESP32, hardware-tested); end-to-end test with Pi pending (task 27); open decision: tablet weight for blue |
 | 15 | Result reporting and buffering | ESP32 | done (Valentina) |
-| 16 | Day end and deep sleep | ESP32 | in progress (Valentina) |
+| 16 | Day end and deep sleep | ESP32 | done (Valentina, ESP32, hardware-tested); end-to-end test with Pi pending (task 27) |
 | 17 | PSK commissioning | ESP32 | done (Valentina) |
 | 18 | Start-up connection | ESP32 | done (Valentina) - hardware-tested without Pi, end-to-end test pending (task 27) |
 | 19 | Heartbeat and reconnect task | ESP32 | partial |
@@ -63,7 +63,7 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 | 31 | Hardware test plan | verification | open |
 | 32 | Crypto review package | verification | open |
 
-Summary: 13 done, 10 partial, 1 in progress, 8 open.
+Summary: 17 done, 7 partial, 0 in progress, 8 open.
 
 Suggested order: finish the dosing logic (1, 12–14), then the ESP32 sensor
 path (8–11), then wire both applications (20, 21 and 22–27), then verification.
@@ -189,7 +189,7 @@ Sensor-fault state. "Add a small state machine for sensor-fault handling (2.6, 2
 - Follow-up: the LED call (`LED_STATUS_FAULT_FLASH`), the FAULT report to the Raspberry Pi and the measurement task are wired in task 21; the FAULT report also needs task 15.
 - Open issue: sensor fault on every coin removal, see task 10 (fix planned on its own branch after task 21).
 
-### 12. Filling check — partial
+### 12. Filling check — done (ESP32, hardware-tested); end-to-end test with Pi pending (task 27)
 Prompt (original, unchanged):
 
 ```text
@@ -201,9 +201,14 @@ Filling check. "Add weight_check_filling() (2.9, 2.10): compare the measured wei
 - Implemented in task 21 (`components/dose_monitor`, `main/dose_task.c`):
   flashing red, FAULT "filling error" on change, recheck every 10 s, strictly
   against the day's total (restart during the day is a documented system
-  limit). Hardware test pending.
+  limit).
+- Hardware test passed in task 21, scenario 1 (2026-11-29): incorrect filling
+  detected (flashing red), after correction table registered and evaluation
+  started. The FAULT "filling error" is only tested up to the report buffer;
+  its delivery to the Raspberry Pi over BLE is part of the end-to-end test
+  (task 27).
 
-### 13. Expected-weight table — partial
+### 13. Expected-weight table — done (ESP32, hardware-tested)
 Prompt (original, unchanged):
 
 ```text
@@ -214,8 +219,21 @@ Expected-weight table. "Add table_create() (2.11): from the received schedule bu
   midnight. Check against the Design Document and close, or rename to `table_create()`.
 - Task 21: the table is built from the STARTUP schedule and registered with the
   clock after the filling check.
+- Checked against the Design Document (2026-11-29): rows match Requirement 2.11
+  and Chapter 3, Table 6 (initial row up to the first intake, one 1 h window row
+  per intake, a row for each gap with W_before = W_after, end after the last
+  window); `dosing_tests` checks the Table 6 rows one to one; the table is
+  created after the filling check (Requirement 2.11, task 21). Hardware-tested
+  with task 21 (scenarios 1-3).
+- Deviation (name only, not renamed): Chapter 2, Section 2.1 names the
+  function `table_create()`; the implementation is `dosing_table_create()`
+  (module prefix of the dosing component). Likewise `dose_evaluate()` is
+  `dosing_evaluate()` (task 14). Additional limits not given in the Design
+  Document (at most 16 intakes, no overlapping windows, no window past
+  midnight, at most 100 g in total) are documented in
+  `code/esp32/components/dosing/README.md`.
 
-### 14. Dose evaluation — partial
+### 14. Dose evaluation — done (ESP32, hardware-tested); end-to-end test with Pi pending (task 27); open decision: tablet weight for blue
 Prompt (original, unchanged):
 
 ```text
@@ -228,6 +246,14 @@ Dose evaluation. "Add pure dose_evaluate() (2.12, 2.13, 1.8) returning status an
 - Task 21: called for every stable weight by the dose-evaluation thread; LED
   colour and RESULT reports on change (mapping in
   `code/esp32/components/dose_monitor/README.md`).
+- Hardware test passed in task 21, scenarios 1-3 (2026-11-29): off, green,
+  blue, red, missed, late intake, unscheduled removal, reports only on change.
+  RESULT reports are only tested up to the report buffer; delivery to the
+  Raspberry Pi is part of the end-to-end test (task 27).
+- Deviation (name only): Chapter 2, Section 2.1 names `dose_evaluate()`; the
+  implementation is `dosing_evaluate()`.
+- Still open decision: real tablet weight for the blue rule or the fixed
+  100 mg (see "Open decisions").
 
 ### 15. Result reporting and buffering — done (Valentina)
 Prompt (original, unchanged):
@@ -241,17 +267,17 @@ Result reporting and buffering. "Add a fixed-size ring buffer of results (3.2). 
 - Known limitation: the Raspberry Pi does not acknowledge reports, so a report lost on the air when the connection breaks is not resent (see the component README).
 - Follow-up: the BLE transport provides the send function and calls `report_buffer_service_flush()` after every (re)connect (tasks 18, 19); the dose evaluation queues the RESULT reports (task 21).
 
-### 16. Day end and deep sleep — in progress (Valentina)
+### 16. Day end and deep sleep — done (Valentina, ESP32, hardware-tested); end-to-end test with Pi pending (task 27)
 Prompt (original, unchanged):
 
 ```text
 Day end and deep sleep. "Add the end-of-day sequence (1.6, 1.7): last-row check, red LED plus hold on a missed dose (led_status_prepare_for_deep_sleep), report missed dose and end of day, close BLE, esp_deep_sleep_start(). Wake only on the EN reset."
 ```
 
-- Implemented: `code/esp32/components/day_end` (check of the last intake window against W_after with `DOSING_TOLERANCE_MILLIGRAMS` via `dosing_evaluate()`, intake index of the last intake, 5 min wait `DAY_END_FLUSH_TIMEOUT_MS` for the reports), sequence `main/day_end_sequence.c` (LED red and held or off, RESULT missed and DAY_END queued, wait for sending, `app_ble_close()`, all wake-up sources disabled, `esp_deep_sleep_start()`, wake only on EN), trigger in the weight thread with the first stable weight after the day end (waits during a sensor fault), timer stopped before the sequence, `wall_clock_service_get_table()`, BLE interface `main/app_ble.h` with stub `main/app_ble_stub.c`. Tests in `code/esp32/test/day_end_test.c`.
+- Implemented: `code/esp32/components/day_end` (check of the last intake window against W_after with `DOSING_TOLERANCE_MILLIGRAMS` via `dosing_evaluate()`, intake index of the last intake, 5 min wait `DAY_END_FLUSH_TIMEOUT_MS` for the reports), sequence `main/day_end_sequence.c` (LED red and held or off, RESULT missed and DAY_END queued, wait for sending, `app_ble_close()`, all wake-up sources disabled, `esp_deep_sleep_start()`, wake only on EN), trigger with the first stable weight after the day end (waits during a sensor fault; originally in the weight thread, since task 21 in the dose-evaluation thread, which stops the measurement with `weight_task_stop()`), BLE interface `main/app_ble.h` (stub `main/app_ble_stub.c` until task 18, now `main/app_ble.c`). Tests in `code/esp32/test/day_end_test.c`.
 - Group decisions: 5 min wait; unsent reports are lost in deep sleep (no NVS; red LED shows the missed dose locally, the Raspberry Pi alerts after 2 min without DAY_END, Requirement 3.5); no evaluation during a sensor fault, the day end waits for valid values.
-- Hardware test: open (temporary test block in `app_main.c`, not committed).
-- Follow-up: tasks 18/19 replace `app_ble_stub.c` (connection state, close the connection and stop the heartbeat) and send the reports; in task 21 the day-end check can move into the dose-evaluation thread.
+- Hardware test passed: task 16 itself (temporary test block, not committed) and task 21, scenario 3 (2026-11-29: day end at 11:00 through the dose-evaluation thread, "Day end: last intake window checked", 300 s wait, "5 report(s) not sent", deep sleep). The delivery of the missed-dose RESULT and DAY_END over BLE is not tested yet (end-to-end test, task 27).
+- Done in later tasks: `app_ble_stub.c` replaced by `main/app_ble.c` with `ble_secure_transport_close()` (task 18); day-end check moved into the dose-evaluation thread and the result log made neutral (task 21). Still open: sending reports while connected (task 19), so at the day end the reports are only sent if a connection is (re)established within the 5 min wait.
 
 ### 17. PSK commissioning — done (Valentina)
 Prompt (original, unchanged):

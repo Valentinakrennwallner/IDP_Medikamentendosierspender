@@ -98,6 +98,22 @@ built and run by the host CMake project in `../raspberry-pi`
 and `components/dosing/dosing.c`. The BLE thread (`main/app_ble.c`) and the
 LED combination (`main/app_led.c`) are tested on the hardware.
 
+`link_supervisor_test.c` checks the supervision of the BLE connection
+(`components/link_supervisor`) with an injected millisecond clock and a fake
+heartbeat sender: no heartbeat before a valid STARTUP (also not without an
+authenticated connection), then every 30 s, no restart by a second STARTUP,
+the 2 min acknowledgement timeout (disconnect and autonomous mode, no second
+transition on the following stack disconnect, acknowledgements ignored
+afterwards), a stack disconnect (autonomous mode only if the heartbeat ran,
+heartbeat again after the next STARTUP), a busy transport (retried at the
+next tick, a real failure disconnects), the flush rule (only while
+authenticated and reports wait, also before STARTUP), no heartbeat after
+DAY_END (also after a reconnect) and missing arguments (Requirements 1.7,
+3.2, 3.4, 3.5). It is built and run by the host CMake project in
+`../raspberry-pi` (`link_supervisor_tests`) together with
+`components/ble/heartbeat_client.c`. The wiring in `main/app_ble.c` needs
+the Raspberry Pi (end-to-end test, task 27).
+
 `dose_monitor_test.c` checks the dose evaluation and intake monitoring
 logic (`components/dose_monitor`) with an injected millisecond clock and
 clock state: waiting for the schedule (an invalid schedule is not taken,

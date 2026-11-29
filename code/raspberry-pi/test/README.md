@@ -2,7 +2,9 @@
 
 The heartbeat monitor and ESP32 heartbeat client have deterministic tests for
 acknowledgements, timeouts, one-time alerting, end-of-day suppression, and
-five-second reconnect intervals. Tests use callbacks and do not require BLE
+five-second reconnect intervals; the client test also covers a busy
+transport (`HEARTBEAT_SEND_BUSY`: retried at the next tick, no disconnect,
+timeout counted from the heartbeat actually sent). Tests use callbacks and do not require BLE
 hardware.
 
 The secure-channel tests perform a real OpenSSL handshake, verify the PSK,

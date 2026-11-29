@@ -115,8 +115,9 @@ static int heartbeat_client_drop_connection(heartbeat_client_t *client,
 }
 
 /*
- * Run periodic heartbeat checks and background reconnect attempts. Design
- * Document, Chapter 6, Section 6.1, Requirements 3.2 and 3.4.
+ * Run periodic heartbeat checks and background reconnect attempts; a busy
+ * transport (HEARTBEAT_SEND_BUSY) delays the heartbeat to the next tick.
+ * Design Document, Chapter 6, Section 6.1, Requirements 3.2 and 3.4.
  */
 int heartbeat_client_tick(heartbeat_client_t *client,
                           uint64_t monotonic_time_ms,
@@ -150,8 +151,16 @@ int heartbeat_client_tick(heartbeat_client_t *client,
         if ((monotonic_time_ms - client->last_heartbeat_sent_ms) >=
             HEARTBEAT_SEND_INTERVAL_MS)
         {
-            if ((ops->send_heartbeat == NULL) ||
-                (ops->send_heartbeat(context) != 0))
+            int send_result = (ops->send_heartbeat == NULL)
+                                  ? -1
+                                  : ops->send_heartbeat(context);
+
+            if (send_result == HEARTBEAT_SEND_BUSY)
+            {
+                /* Nothing sent: try again at the next tick. */
+                return 0;
+            }
+            if (send_result != 0)
             {
                 (void)heartbeat_client_drop_connection(
                     client, monotonic_time_ms, ops, context);

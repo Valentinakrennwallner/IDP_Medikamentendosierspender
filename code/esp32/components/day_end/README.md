@@ -42,11 +42,14 @@ Requirements 1.6, 1.7 and 3.5).
 5. **Reports:** for a missed dose RESULT `REPORT_STATUS_MISSED` with the
    index of the last intake, then DAY_END. DAY_END is always the last report.
 6. **Wait for sending:** until the BLE thread has sent every buffered report
-   (`report_buffer_service_count() == 0`), at most 5 min. Without a
-   connection this waits for a reconnect (Requirement 3.2).
-7. **Close BLE:** `app_ble_close()` (`main/app_ble.h`): stops advertising
-   for good and terminates the connection
-   (`ble_secure_transport_close()`, task 18, step A).
+   (`report_buffer_service_count() == 0`), at most 5 min. While connected
+   the BLE thread sends them within about 1 s (flush at every tick, task 19);
+   without a connection this waits for a reconnect (Requirement 3.2). Once
+   DAY_END is handed to the transport the heartbeat stops, because the
+   Raspberry Pi stops monitoring after DAY_END (`components/link_supervisor`).
+7. **Close BLE:** `app_ble_close()` (`main/app_ble.h`): waits 500 ms so that
+   DAY_END leaves the ESP32, then stops advertising for good and terminates
+   the connection (`ble_secure_transport_close()`).
 8. `esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL)` and
    `esp_deep_sleep_start()`: **no** timer or GPIO wake-up. Only the reset
    button (EN) starts the ESP32 again, which runs the normal start-up of a

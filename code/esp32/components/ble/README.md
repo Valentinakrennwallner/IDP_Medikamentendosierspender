@@ -18,7 +18,11 @@ enter autonomous operation after two minutes without an acknowledgement, and
 attempt reconnection every five seconds. Call
 `heartbeat_client_on_disconnected()` on a BLE stack disconnect; after a
 successful reconnection, perform the buffered-result delivery and current-time
-transfer before starting the new heartbeat interval.
+transfer before starting the new heartbeat interval. If the send callback
+returns `HEARTBEAT_SEND_BUSY` (transport busy, nothing sent), the heartbeat is
+not counted and is retried at the next tick; any other non-zero result drops
+the connection. Since task 19 it is used through `components/link_supervisor`
+in the BLE thread (`main/app_ble.c`).
 
 `ble_secure_transport_start()` starts a NimBLE peripheral only after the
 application explicitly supplies its commissioned 32-byte PSK. It advertises

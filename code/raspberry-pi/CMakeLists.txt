@@ -357,6 +357,22 @@ if(BUILD_TESTING)
     target_link_libraries(dose_monitor_test PRIVATE m)
     add_test(NAME dose_monitor_tests COMMAND dose_monitor_test)
 
+    add_executable(link_supervisor_test
+        ../esp32/test/link_supervisor_test.c
+        ../esp32/components/link_supervisor/link_supervisor.c
+        ../esp32/components/ble/heartbeat_client.c
+    )
+    target_include_directories(link_supervisor_test PRIVATE
+        ../esp32/components/ble
+        ../esp32/components/link_supervisor
+    )
+    target_compile_options(link_supervisor_test PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+    add_test(NAME link_supervisor_tests COMMAND link_supervisor_test)
+
     add_executable(report_buffer_test
         ../esp32/test/report_buffer_test.c
         ../esp32/components/report_buffer/report_buffer.c

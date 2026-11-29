@@ -48,7 +48,7 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 | 16 | Day end and deep sleep | ESP32 | done (Valentina, ESP32, hardware-tested); end-to-end test with Pi pending (task 27) |
 | 17 | PSK commissioning | ESP32 | done (Valentina) |
 | 18 | Start-up connection | ESP32 | done (Valentina) - hardware-tested without Pi, end-to-end test pending (task 27) |
-| 19 | Heartbeat and reconnect task | ESP32 | partial |
+| 19 | Heartbeat and reconnect task | ESP32 | done (Valentina, ESP32, host-tested); end-to-end test with Pi pending (task 27) |
 | 20 | ESP32 clock | ESP32 | done (Valentina) |
 | 21 | FreeRTOS tasks and app_main | ESP32 | done (Valentina) |
 | 22 | Config loader | Pi | partial |
@@ -63,7 +63,7 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 | 31 | Hardware test plan | verification | open |
 | 32 | Crypto review package | verification | open |
 
-Summary: 17 done, 7 partial, 0 in progress, 8 open.
+Summary: 18 done, 6 partial, 0 in progress, 8 open.
 
 Suggested order: finish the dosing logic (1, 12–14), then the ESP32 sensor
 path (8–11), then wire both applications (20, 21 and 22–27), then verification.
@@ -279,7 +279,7 @@ Day end and deep sleep. "Add the end-of-day sequence (1.6, 1.7): last-row check,
 - Implemented: `code/esp32/components/day_end` (check of the last intake window against W_after with `DOSING_TOLERANCE_MILLIGRAMS` via `dosing_evaluate()`, intake index of the last intake, 5 min wait `DAY_END_FLUSH_TIMEOUT_MS` for the reports), sequence `main/day_end_sequence.c` (LED red and held or off, RESULT missed and DAY_END queued, wait for sending, `app_ble_close()`, all wake-up sources disabled, `esp_deep_sleep_start()`, wake only on EN), trigger with the first stable weight after the day end (waits during a sensor fault; originally in the weight thread, since task 21 in the dose-evaluation thread, which stops the measurement with `weight_task_stop()`), BLE interface `main/app_ble.h` (stub `main/app_ble_stub.c` until task 18, now `main/app_ble.c`). Tests in `code/esp32/test/day_end_test.c`.
 - Group decisions: 5 min wait; unsent reports are lost in deep sleep (no NVS; red LED shows the missed dose locally, the Raspberry Pi alerts after 2 min without DAY_END, Requirement 3.5); no evaluation during a sensor fault, the day end waits for valid values.
 - Hardware test passed: task 16 itself (temporary test block, not committed) and task 21, scenario 3 (2026-11-29: day end at 11:00 through the dose-evaluation thread, "Day end: last intake window checked", 300 s wait, "5 report(s) not sent", deep sleep). The delivery of the missed-dose RESULT and DAY_END over BLE is not tested yet (end-to-end test, task 27).
-- Done in later tasks: `app_ble_stub.c` replaced by `main/app_ble.c` with `ble_secure_transport_close()` (task 18); day-end check moved into the dose-evaluation thread and the result log made neutral (task 21). Still open: sending reports while connected (task 19), so at the day end the reports are only sent if a connection is (re)established within the 5 min wait.
+- Done in later tasks: `app_ble_stub.c` replaced by `main/app_ble.c` with `ble_secure_transport_close()` (task 18); day-end check moved into the dose-evaluation thread and the result log made neutral (task 21). Sending reports while connected added in task 19 (flush at every tick, heartbeat stopped after DAY_END, 500 ms before `app_ble_close()`).
 
 ### 17. PSK commissioning — done (Valentina)
 Prompt (original, unchanged):
@@ -309,7 +309,7 @@ ESP32 Implement start-up connection (3.1, 3.3): three attempts 5 s apart, then n
 - Pending end-to-end test with the Raspberry Pi (task 27 or a Pi test program): 10 s STARTUP timeout, valid and invalid STARTUP, FAULT "no time" received by the Pi, clock set from the STARTUP.
 - Decisions for steps B/C: "attempt" = 5 s advertising window, after 3 windows without a valid STARTUP flashing red; "connected" = valid STARTUP received; invalid or missing STARTUP (10 s after the handshake): FAULT "no time", then disconnect; table limits checked with `dosing_table_create()` on reception (table not registered); on reconnect only the time is used; schedule copy with `app_ble_get_startup_schedule()`; flag "no schedule" respected by the weight task's LED.
 
-### 19. Heartbeat and reconnect task — partial
+### 19. Heartbeat and reconnect task — done (Valentina, ESP32, host-tested); end-to-end test with Pi pending (task 27)
 Prompt (original, unchanged):
 
 ```text
@@ -317,6 +317,9 @@ ESP32 Implement Heartbeat and reconnect task. Wire heartbeat_client to the trans
 ```
 
 - Note: `heartbeat_client` exists with tests; the task and wiring are missing.
+- Implemented: `code/esp32/components/link_supervisor` (pure logic on top of `heartbeat_client`, tests in `code/esp32/test/link_supervisor_test.c`) wired into the BLE thread `main/app_ble.c`: heartbeat every 30 s on each connection after a valid STARTUP, acknowledgements passed on, 2 min without acknowledgement -> disconnect (advertising continues) and autonomous mode, autonomous mode also on a stack disconnect, report buffer flushed at every 1 s tick while connected (replaces the minimal flush of task 18), heartbeat stopped once DAY_END is handed to the transport, 500 ms wait before `app_ble_close()`. `heartbeat_client` supports `HEARTBEAT_SEND_BUSY` (busy transport retried at the next tick, test added in `code/raspberry-pi/test/heartbeat_client_test.c`).
+- Group decisions / deviations: heartbeat in the BLE thread instead of an own heartbeat thread (Table 2, same priority, no races); "reconnect every 5 s" = continuous advertising (the Pi reconnects every 5 s); heartbeat only after a valid STARTUP; flush at every tick; no heartbeat after DAY_END. Known edge case: the Pi reconnects right after DAY_END during the day-end wait and alerts after 2 min without heartbeat (false alarm, documented in `code/esp32/components/link_supervisor/README.md`).
+- Regression hardware test without Pi passed (2026-11-29): start without crash, flashing red after 15 s (no schedule), nRF Connect connection without handshake -> handshake timeout after 15 s without "autonomous mode" or heartbeat messages, advertising again afterwards; 1-cent coin out/in without sensor fault; about 3 min running time without errors or restart. Heartbeat, acknowledgement timeout, reports while connected and DAY_END delivery need the end-to-end test (task 27).
 
 ### 20. ESP32 clock — done (Valentina)
 Prompt (original, unchanged):

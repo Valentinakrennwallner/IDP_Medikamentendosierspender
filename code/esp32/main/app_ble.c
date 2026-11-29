@@ -10,10 +10,17 @@
  * - keep a copy of the first valid schedule (app_ble_get_startup_schedule()),
  * - "no schedule and time" on the LED (app_led_set_no_schedule()),
  * - FAULT "no time" active / cleared into the report buffer,
- * - send the buffered reports after the handshake and before ending the
- *   connection (minimal flush, group decision; task 19 adds sending while
- *   connected, heartbeat and reconnect handling),
+ * - send the buffered reports after the handshake, at every 1 s tick while
+ *   connected and before ending the connection (task 19),
+ * - heartbeat every 30 s after a valid STARTUP, acknowledgements, 2 min
+ *   without acknowledgement: disconnect and autonomous mode; no heartbeat
+ *   after DAY_END (components/link_supervisor, task 19),
  * - end the connection, keep advertising (ble_secure_transport_disconnect()).
+ *
+ * The heartbeat runs in this thread instead of an own heartbeat thread
+ * (Design Document, Chapter 2, Section 2.3, Table 2 lists both with
+ * priority "medium"): one thread owns the connection state, so heartbeat,
+ * acknowledgement and reports cannot race (group decision, task 19).
  *
  * Neither the schedule nor the time nor any report content is logged
  * (Design Document, Chapter 6, Section 6.2, Requirement 4.4).
@@ -28,6 +35,8 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "heartbeat_client.h"
+#include "link_supervisor.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "report_buffer_service.h"
@@ -44,13 +53,16 @@ static const char *APP_BLE_LOG_TAG = "app_ble";
 #define APP_BLE_DISCONNECT_GRACE_MS UINT32_C(500)
 /* Longest wait for the link to go down (disconnect and close). */
 #define APP_BLE_LINK_TIMEOUT_MS UINT32_C(2000)
+/* Time for DAY_END to leave the ESP32 before the final close. */
+#define APP_BLE_CLOSE_GRACE_MS UINT32_C(500)
 #define APP_BLE_QUEUE_LENGTH 4U
 
 typedef enum
 {
     APP_BLE_EVENT_CONNECTED = 1,
     APP_BLE_EVENT_DISCONNECTED = 2,
-    APP_BLE_EVENT_STARTUP = 3
+    APP_BLE_EVENT_STARTUP = 3,
+    APP_BLE_EVENT_ACKNOWLEDGEMENT = 4
 } app_ble_event_kind_t;
 
 typedef struct
@@ -66,6 +78,7 @@ static QueueHandle_t app_ble_queue = NULL;
 static TaskHandle_t app_ble_task_handle = NULL;
 /* Owned by the BLE thread. */
 static startup_session_t app_session;
+static link_supervisor_t app_link;
 static app_ble_event_t app_ble_received_event;
 /* Filled in the NimBLE host task only (callbacks run one after the other). */
 static app_ble_event_t app_ble_host_event;
@@ -115,11 +128,11 @@ static void app_ble_on_event(ble_secure_event_t event, void *context)
 }
 
 /*
- * Authenticated application message (NimBLE host task). STARTUP is copied
- * to the BLE thread; ACKNOWLEDGEMENT is accepted (heartbeat, task 19); any
- * other type is rejected, which closes the connection. Only the message
- * type is logged. Design Document, Chapter 6, Section 6.1, Requirements 1.4
- * and 3.4.
+ * Authenticated application message (NimBLE host task). STARTUP and
+ * ACKNOWLEDGEMENT (empty) are passed to the BLE thread; any other type or a
+ * non-empty acknowledgement is rejected, which closes the connection. Only
+ * the message type is logged. Design Document, Chapter 6, Section 6.1,
+ * Requirements 1.4, 3.2 and 3.4.
  */
 static int app_ble_on_message(secure_channel_message_type_t message_type,
                               const uint8_t *plaintext,
@@ -144,9 +157,11 @@ static int app_ble_on_message(secure_channel_message_type_t message_type,
         result = app_ble_post(&app_ble_host_event) ? 0 : -1;
         (void)memset(app_ble_host_event.payload, 0, sizeof(app_ble_host_event.payload));
     }
-    else if (message_type == SECURE_CHANNEL_MESSAGE_ACKNOWLEDGEMENT)
+    else if ((message_type == SECURE_CHANNEL_MESSAGE_ACKNOWLEDGEMENT) && (plaintext_size == 0U))
     {
-        result = 0;
+        app_ble_host_event.kind = APP_BLE_EVENT_ACKNOWLEDGEMENT;
+        app_ble_host_event.size = 0U;
+        result = app_ble_post(&app_ble_host_event) ? 0 : -1;
     }
     else
     {
@@ -157,8 +172,9 @@ static int app_ble_on_message(secure_channel_message_type_t message_type,
 
 /*
  * Send function of the report buffer: hand one report to the host task.
- * Returns true only if the transport accepted it.
- * Design Document, Chapter 6, Section 6.1, Requirement 3.2.
+ * Returns true only if the transport accepted it. A sent DAY_END stops the
+ * heartbeat. Design Document, Chapter 6, Section 6.1, Requirements 1.7,
+ * 3.2 and 3.5.
  */
 static bool app_ble_send_report(void *context,
                                 uint8_t message_type,
@@ -167,6 +183,7 @@ static bool app_ble_send_report(void *context,
 {
     secure_channel_message_type_t type;
     bool known = true;
+    bool sent;
 
     (void)context;
     switch (message_type)
@@ -185,14 +202,48 @@ static bool app_ble_send_report(void *context,
             known = false;
             break;
     }
-    return known && (ble_secure_transport_send_from_task(type, payload, length,
+    sent = known && (ble_secure_transport_send_from_task(type, payload, length,
                                                          APP_BLE_SEND_TIMEOUT_MS) ==
                      BLE_SECURE_TRANSPORT_OK);
+    if (sent && (type == SECURE_CHANNEL_MESSAGE_DAY_END))
+    {
+        /* The Pi stops monitoring after DAY_END: no more heartbeats. */
+        link_supervisor_on_day_end_sent(&app_link);
+    }
+    return sent;
 }
 
 /*
- * Send the buffered reports while connected (minimal flush; the rest stays
- * buffered). Logs only the number of reports. Design Document, Chapter 6,
+ * Heartbeat sender for link_supervisor: an empty HEARTBEAT message through
+ * the host task. BUSY is passed on as HEARTBEAT_SEND_BUSY (retried at the
+ * next tick). Design Document, Chapter 6, Section 6.1, Requirement 3.4.
+ */
+static int app_ble_send_heartbeat(void *context)
+{
+    int result;
+
+    (void)context;
+    result = ble_secure_transport_send_from_task(SECURE_CHANNEL_MESSAGE_HEARTBEAT, NULL, 0U,
+                                                 APP_BLE_SEND_TIMEOUT_MS);
+    if (result == BLE_SECURE_TRANSPORT_OK)
+    {
+        result = 0;
+    }
+    else if (result == BLE_SECURE_TRANSPORT_BUSY)
+    {
+        result = HEARTBEAT_SEND_BUSY;
+    }
+    else
+    {
+        result = -1;
+    }
+    return result;
+}
+
+/*
+ * Send the buffered reports while connected, in order, until the buffer is
+ * empty or the transport is busy (the rest is sent at the next tick). Logs
+ * only the number of reports. Design Document, Chapter 6,
  * Section 6.1, Requirement 3.2.
  */
 static void app_ble_flush_reports(void)
@@ -286,17 +337,32 @@ static void app_ble_apply(const startup_session_actions_t *actions)
 static void app_ble_handle_event(const app_ble_event_t *event, uint64_t now_ms)
 {
     startup_session_actions_t actions;
+    link_supervisor_actions_t link_actions;
 
     if (event->kind == APP_BLE_EVENT_CONNECTED)
     {
         startup_session_on_connected(&app_session, now_ms);
+        link_supervisor_on_authenticated(&app_link);
         ESP_LOGI(APP_BLE_LOG_TAG, "Secure connection established: waiting for schedule and time");
         app_ble_flush_reports();
     }
     else if (event->kind == APP_BLE_EVENT_DISCONNECTED)
     {
         startup_session_on_disconnected(&app_session);
+        link_supervisor_on_disconnected(&app_link, now_ms, &link_actions);
         ESP_LOGI(APP_BLE_LOG_TAG, "Secure connection ended");
+        if (link_actions.autonomous_entered)
+        {
+            ESP_LOGW(APP_BLE_LOG_TAG,
+                     "Connection lost: autonomous mode, advertising for a reconnect");
+        }
+    }
+    else if (event->kind == APP_BLE_EVENT_ACKNOWLEDGEMENT)
+    {
+        if (link_supervisor_on_acknowledgement(&app_link, now_ms) != 0)
+        {
+            ESP_LOGW(APP_BLE_LOG_TAG, "Unexpected acknowledgement ignored");
+        }
     }
     else
     {
@@ -306,10 +372,12 @@ static void app_ble_handle_event(const app_ble_event_t *event, uint64_t now_ms)
         if (result == STARTUP_SESSION_SCHEDULE_ACCEPTED)
         {
             app_ble_store_schedule();
+            link_supervisor_on_startup_valid(&app_link, now_ms);
             ESP_LOGI(APP_BLE_LOG_TAG, "Schedule and time received");
         }
         else if (result == STARTUP_SESSION_TIME_UPDATED)
         {
+            link_supervisor_on_startup_valid(&app_link, now_ms);
             ESP_LOGI(APP_BLE_LOG_TAG, "Time updated after reconnect");
         }
         else
@@ -321,8 +389,35 @@ static void app_ble_handle_event(const app_ble_event_t *event, uint64_t now_ms)
 }
 
 /*
+ * Periodic connection supervision: send waiting reports, heartbeat when
+ * due, end the connection after 2 min without acknowledgement.
+ * Design Document, Chapter 6, Section 6.1, Requirements 3.2 and 3.4.
+ */
+static void app_ble_supervise(uint64_t now_ms)
+{
+    link_supervisor_actions_t link_actions;
+
+    link_supervisor_tick(&app_link, now_ms, report_buffer_service_count(),
+                         app_ble_send_heartbeat, NULL, &link_actions);
+    if (link_actions.flush_reports)
+    {
+        app_ble_flush_reports();
+    }
+    if (link_actions.disconnect)
+    {
+        ESP_LOGW(APP_BLE_LOG_TAG,
+                 "No heartbeat acknowledgement for 2 min: disconnecting, autonomous mode");
+        if (ble_secure_transport_disconnect(APP_BLE_LINK_TIMEOUT_MS) != BLE_SECURE_TRANSPORT_OK)
+        {
+            ESP_LOGW(APP_BLE_LOG_TAG, "BLE link did not close within the timeout");
+        }
+    }
+}
+
+/*
  * Body of the BLE thread: wait at most one tick for an event, process it,
- * run the periodic start-up checks. Never returns.
+ * run the periodic start-up checks and the connection supervision. Never
+ * returns.
  * Design Document, Chapter 2, Section 2.3 (Table 2, priority medium).
  */
 static void app_ble_task(void *argument)
@@ -341,6 +436,7 @@ static void app_ble_task(void *argument)
         }
         startup_session_tick(&app_session, app_ble_monotonic_ms(), &actions);
         app_ble_apply(&actions);
+        app_ble_supervise(app_ble_monotonic_ms());
     }
 }
 
@@ -356,6 +452,7 @@ bool app_ble_start(const uint8_t psk[SECURE_CHANNEL_PSK_SIZE])
     if ((psk != NULL) && (app_ble_task_handle == NULL))
     {
         startup_session_init(&app_session, app_ble_monotonic_ms());
+        link_supervisor_init(&app_link);
         app_ble_queue = xQueueCreate(APP_BLE_QUEUE_LENGTH, sizeof(app_ble_event_t));
         if ((app_ble_queue != NULL) &&
             (xTaskCreate(app_ble_task, "ble_app", APP_TASK_STACK_BLE_BYTES, NULL,
@@ -383,11 +480,13 @@ bool app_ble_is_connected(void)
 }
 
 /*
- * Close the BLE connection for good before deep sleep. Design Document,
+ * Close the BLE connection for good before deep sleep, after a short wait
+ * so that the last report (DAY_END) leaves the ESP32. Design Document,
  * Chapter 6, Section 6.1, Requirement 1.7.
  */
 void app_ble_close(void)
 {
+    vTaskDelay(pdMS_TO_TICKS(APP_BLE_CLOSE_GRACE_MS));
     if (ble_secure_transport_close(APP_BLE_LINK_TIMEOUT_MS) != BLE_SECURE_TRANSPORT_OK)
     {
         ESP_LOGW(APP_BLE_LOG_TAG, "BLE link did not close within the timeout");

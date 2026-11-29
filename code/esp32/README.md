@@ -32,8 +32,13 @@ Build this project with ESP-IDF from this directory.
    (only on change) and the connection is ended (the Pi reconnects). The
    first valid STARTUP sets the clock and keeps the schedule
    (`app_ble_get_startup_schedule()`); on a reconnect only the time is
-   taken. Buffered reports are sent after each handshake and before the
+   taken. Buffered reports are sent at every 1 s tick while an authenticated
+   connection exists (also right after the handshake) and before a
    connection is ended.
+   Heartbeat (task 19, `components/link_supervisor`): every 30 s after a
+   valid STARTUP on the connection; 2 min without acknowledgement ends the
+   connection (autonomous mode, advertising continues); no heartbeat after
+   DAY_END.
 8. Dose evaluation (`main/dose_task.c`, `components/dose_monitor`, task 21):
    once the schedule is available, filling check against the day's total
    (flashing red and FAULT "filling error", recheck every 10 s), then the
@@ -75,7 +80,7 @@ Priorities in `main/app_tasks.h`: "high" = 5, "medium" = 4, "low" = 2.
 | Weight measurement (`main/weight_task.c`) | 5 | implemented, stack 4096 bytes |
 | Dose evaluation and LED status display (`main/dose_task.c`, `main/app_led.c`) | 5 | implemented (task 21), stack 4096 bytes |
 | Bluetooth communication (`main/app_ble.c`) | 4 | implemented (task 18), stack 4096 bytes; the NimBLE host task itself runs with the priority fixed by ESP-IDF (21), see `components/ble/README.md` |
-| Heartbeat | 4 | open (tasks 19, 21) |
+| Heartbeat | 4 | implemented in the BLE thread (`main/app_ble.c`, task 19): deviation from Table 2, one thread instead of two with the same priority, see `components/link_supervisor/README.md` |
 | Logging | 2 | open (task 21) |
 
 ### Weight-measurement thread
@@ -134,6 +139,9 @@ the RESULT reports) and the BLE thread that sends the buffered reports
 - `dosing`: schedule table and dose-state evaluation.
 - `day_end`: check of the last intake window and the wait for the reports
   before deep sleep (Requirements 1.6, 1.7).
+- `link_supervisor`: heartbeat after STARTUP, acknowledgement timeout,
+  autonomous mode, report flush while connected, no heartbeat after DAY_END
+  (task 19).
 - `startup_session`: start-up connection logic (3 x 5 s, STARTUP, FAULT "no
   time", reconnect), Requirements 3.1 to 3.3.
 - `dose_monitor`: filling check, table registration, evaluation with LED

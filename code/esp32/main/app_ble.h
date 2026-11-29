@@ -6,10 +6,9 @@
  * BLE secure transport, runs the start-up connection logic
  * (components/startup_session) in its own thread with priority "medium"
  * (Table 2), sets the clock from the STARTUP message, keeps the schedule
- * for the dose evaluation, reports FAULT "no time" and sends the buffered
- * reports after the connection is established and before it is ended.
- * Heartbeat, reconnect handling and sending new reports while connected
- * follow in task 19.
+ * for the dose evaluation, reports FAULT "no time", sends the buffered
+ * reports while connected and runs the heartbeat (task 19,
+ * components/link_supervisor).
  * Design Document, Chapter 2, Sections 2.1 and 2.3, Chapter 3 (ESP32
  * flowchart), and Chapter 6, Section 6.1, Requirements 1.4, 1.5, 1.7, 3.1,
  * 3.2 and 3.3.

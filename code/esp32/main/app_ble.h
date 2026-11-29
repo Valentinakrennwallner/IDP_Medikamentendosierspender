@@ -3,10 +3,10 @@
 
 /*
  * Interface of the application to the BLE connection, as far as the day
- * end needs it. Until the start-up connection and the heartbeat exist
- * (tasks 18 and 19) it is implemented by the stub in app_ble_stub.c, which
- * is replaced then; the reports themselves are sent by the BLE thread with
- * report_buffer_service_flush().
+ * end needs it. Implemented in app_ble_stub.c on top of the BLE secure
+ * transport (task 18, step A); the application BLE thread (task 18,
+ * step C) replaces that file. The reports are sent by the BLE thread with
+ * report_buffer_service_flush() (task 19).
  * Design Document, Chapter 2, Section 2.1 (Bluetooth communication), and
  * Chapter 6, Section 6.1, Requirements 1.7 and 3.2.
  */

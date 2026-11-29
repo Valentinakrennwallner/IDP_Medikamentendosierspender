@@ -64,9 +64,10 @@ end with CR, LF or CR LF (shared line input, `components/serial_line`).
 
 At start-up, load the key with `persistence_psk_load()`. Only on
 `PERSISTENCE_OK` may `ble_secure_transport_start()` be called; otherwise BLE
-stays disabled (fail closed) and `psk_commission()` can be run. Calling it
-from `app_main()` and the order relative to the calibration belong to tasks
-18 and 21.
+stays disabled (fail closed) and `psk_commission()` can be run. Since task
+18 (step A), `app_main()` loads the key after the calibration; without
+`PERSISTENCE_OK` the red LED flashes, `psk_commission()` runs and the ESP32
+restarts after success.
 
 ## Known limitations
 

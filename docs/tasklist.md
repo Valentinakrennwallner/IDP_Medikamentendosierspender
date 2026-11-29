@@ -47,7 +47,7 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 | 15 | Result reporting and buffering | ESP32 | done (Valentina) |
 | 16 | Day end and deep sleep | ESP32 | in progress (Valentina) |
 | 17 | PSK commissioning | ESP32 | done (Valentina) |
-| 18 | Start-up connection | ESP32 | partial |
+| 18 | Start-up connection | ESP32 | in progress (Valentina) |
 | 19 | Heartbeat and reconnect task | ESP32 | partial |
 | 20 | ESP32 clock | ESP32 | done (Valentina) |
 | 21 | FreeRTOS tasks and app_main | ESP32 | in progress (Valentina) - weight task part |
@@ -63,7 +63,7 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 | 31 | Hardware test plan | verification | open |
 | 32 | Crypto review package | verification | open |
 
-Summary: 11 done, 11 partial, 2 in progress, 8 open.
+Summary: 11 done, 10 partial, 3 in progress, 8 open.
 
 Suggested order: finish the dosing logic (1, 12–14), then the ESP32 sensor
 path (8–11), then wire both applications (20, 21 and 22–27), then verification.
@@ -244,7 +244,7 @@ ESP32 connectivity and application - PSK commissioning. Add serial-based commiss
 - Hardware test passed (2026-11-23): key entered twice (only `*` visible), saved and verified, `persistence_psk_load()` returned `PERSISTENCE_OK`; after a restart the `REPLACE` prompt appeared, different entries were detected, cancelling with `q` saved nothing and the old key stayed loadable. Calibration dialog after the `serial_line` refactoring: factor 17643 counts per gram, control measurement 8.495 g; cancelling with `q` saved nothing.
 - Follow-up: load the key at start-up, start BLE only on `PERSISTENCE_OK` and run `psk_commission()` otherwise (tasks 18, 21).
 
-### 18. Start-up connection — partial
+### 18. Start-up connection — in progress (Valentina)
 Prompt (original, unchanged):
 
 ```text
@@ -254,6 +254,10 @@ ESP32 Implement start-up connection (3.1, 3.3): three attempts 5 s apart, then n
 ```
 
 - Note: `startup_receiver` exists; the retry logic and wiring are missing.
+- Split into steps (group decision): A transport start and hardening, B start-up logic (3 x 5 s windows, STARTUP, FAULT "no time"), C application BLE thread (priority 4, replaces `app_ble_stub.c`). Heartbeat and report sending stay in task 19.
+- Step A implemented: PSK loaded after the calibration, BLE only on `PERSISTENCE_OK`, otherwise flashing red and `psk_commission()` with restart; transport events (established / disconnected), sending from other tasks through the NimBLE event queue (`ble_secure_transport_send_from_task()`), busy instead of closing the connection, final `ble_secure_transport_close()` without new advertising (used by `app_ble_close()` at the day end), own BLE address in the log, NimBLE host stack 6144 bytes. Application messages are rejected until step B/C. Step A done.
+- Hardware test step A passed (2026-11-29, iPhone, nRF Connect): start without crash, "BLE secure transport started", own BLE address logged, advertising as "MedDisp"; connect without action -> after 15 s "Handshake not completed", disconnect, advertising again; notify on and write `00` -> immediate disconnect, advertising again; ClientHello with the P-256 base point as test key -> ServerHello notified, "NimBLE host stack: 2972 bytes never used" (6144-byte stack sufficient), disconnect after 15 s, during teardown additionally "Notifications disabled by the central: disconnecting". MTU-too-small test not possible (iOS has no MTU selection); missing-PSK test skipped (erasing the flash would also erase the calibration). Found and fixed during the test: `CONFIG_MBEDTLS_HKDF_C` was not enabled (link error), `ble_att_set_preferred_mtu()` was called before `nimble_port_init()` (LoadProhibited crash at start).
+- Decisions for steps B/C: "attempt" = 5 s advertising window, after 3 windows without a valid STARTUP flashing red; "connected" = valid STARTUP received; invalid or missing STARTUP (10 s after the handshake): FAULT "no time", then disconnect; table limits checked with `dosing_table_create()` on reception (table not registered); on reconnect only the time is used; schedule copy with `app_ble_get_startup_schedule()`; flag "no schedule" respected by the weight task's LED.
 
 ### 19. Heartbeat and reconnect task — partial
 Prompt (original, unchanged):

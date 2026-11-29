@@ -43,8 +43,9 @@ Requirements 1.6, 1.7 and 3.5).
 6. **Wait for sending:** until the BLE thread has sent every buffered report
    (`report_buffer_service_count() == 0`), at most 5 min. Without a
    connection this waits for a reconnect (Requirement 3.2).
-7. **Close BLE:** `app_ble_close()` (`main/app_ble.h`; stub until tasks 18
-   and 19).
+7. **Close BLE:** `app_ble_close()` (`main/app_ble.h`): stops advertising
+   for good and terminates the connection
+   (`ble_secure_transport_close()`, task 18, step A).
 8. `esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL)` and
    `esp_deep_sleep_start()`: **no** timer or GPIO wake-up. Only the reset
    button (EN) starts the ESP32 again, which runs the normal start-up of a

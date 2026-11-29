@@ -11,7 +11,7 @@
  *    a reconnect. Reports still unsent are lost in deep sleep (RAM only);
  *    the red LED keeps showing a missed dose, and without DAY_END the
  *    Raspberry Pi alerts after 2 min (Requirement 3.5).
- * 4. Close BLE (app_ble_close(), stub until tasks 18 and 19).
+ * 4. Close BLE (app_ble_close(): no further advertising, link terminated).
  * 5. Disable every wake-up source and enter deep sleep: only the reset
  *    button (EN) starts the ESP32 again (Requirement 1.7).
  *

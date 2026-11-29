@@ -13,8 +13,17 @@ Build this project with ESP-IDF from this directory.
    values are loaded through the normal path. After a cancellation or an
    error the red LED flashes (`LED_STATUS_FAULT_FLASH`) and the dialog is
    offered again after 1 s.
-4. With a valid calibration the weight-measurement thread is started. If it
-   cannot be started, the red LED flashes and nothing is evaluated.
+4. `persistence_psk_load()`. Without `PERSISTENCE_OK` BLE stays disabled,
+   the red LED flashes and the serial PSK commissioning (`psk_commission()`)
+   runs; after success the ESP32 restarts, after a cancellation or an error
+   the dialog is offered again after 1 s (fail closed, Requirement 4.7).
+5. With a valid calibration and key the weight-measurement thread is
+   started. If it cannot be started, the red LED flashes and nothing is
+   evaluated.
+6. The BLE secure transport is started with the key (task 18, step A); the
+   local copy of the key is erased afterwards. If it cannot be started, the
+   red LED flashes. The own BLE address is logged for the Raspberry Pi
+   configuration.
 
 ## Day end and deep sleep (task 16)
 
@@ -22,16 +31,18 @@ After the last intake window the weight-measurement thread checks the first
 stable weight against W_after of that window (`components/day_end`), stops
 its timer and runs `main/day_end_sequence.c`: LED red and held for a missed
 dose (otherwise off), RESULT "missed" (only if missed) and DAY_END queued,
-wait at most 5 min for sending, close BLE (`main/app_ble.h`, stub
-`main/app_ble_stub.c` until tasks 18 and 19), all wake-up sources disabled,
+wait at most 5 min for sending, close BLE (`main/app_ble.h`,
+`ble_secure_transport_close()`: no further advertising), all wake-up sources disabled,
 `esp_deep_sleep_start()`. Only the reset button (EN) starts the ESP32 again
 (Requirements 1.6, 1.7). Reports not sent within 5 min are lost (deliberate
 decision, see `components/day_end/README.md`). Without a valid time or
 table the day end is never reached.
 
-Deviation from the flowchart (Design Document, Chapter 3): the calibration is
-loaded before the BLE connection, because BLE is not wired into `app_main`
-yet. The order is revisited when BLE is added (task 21).
+Deviation from the flowchart (Design Document, Chapter 3): the calibration and
+the pre-shared key are loaded before the BLE connection, and BLE runs in
+parallel to the measurement (group decision, task 18). The flowchart connects
+first and loads the calibration afterwards; the function is the same, and the
+sensor monitoring starts earlier.
 
 ## Threads (Design Document, Chapter 2, Section 2.3, Table 2)
 

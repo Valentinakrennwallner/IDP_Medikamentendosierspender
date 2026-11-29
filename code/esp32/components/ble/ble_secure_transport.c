@@ -1,3 +1,20 @@
+/*
+ * NimBLE peripheral transport of the shared secure channel (task 18,
+ * step A: started with the commissioned PSK, connection events for the
+ * application, sending from other tasks through the NimBLE event queue,
+ * final close at the end of the day, own BLE address in the log).
+ *
+ * All connection and session state is owned by the NimBLE host task
+ * (GAP/GATT callbacks and queued request events). Other tasks only read
+ * the flags behind state_lock and hand over send and close requests.
+ * The NimBLE host task priority is fixed by ESP-IDF
+ * (configMAX_PRIORITIES - 4, i.e. 21), which deviates from "medium" in
+ * Design Document, Chapter 2, Section 2.3, Table 2 (see README).
+ *
+ * The PSK, session keys and plaintexts are never logged and are erased
+ * with mbedtls_platform_zeroize() (Design Document, Chapter 6, Section 6.2,
+ * Requirements 4.4 and 4.7).
+ */
 #include "ble_secure_transport.h"
 
 #include <stdbool.h>
@@ -5,6 +22,9 @@
 
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
 #include "mbedtls/platform_util.h"
 #include "host/ble_att.h"
 #include "host/ble_gap.h"
@@ -13,6 +33,7 @@
 #include "host/ble_uuid.h"
 #include "nimble/nimble_port.h"
 #include "nimble/nimble_port_freertos.h"
+#include "nimble/nimble_npl.h"
 #include "os/os_mbuf.h"
 
 #include "ble_wire.h"
@@ -20,6 +41,26 @@
 #define REASSEMBLY_TIMEOUT_US INT64_C(5000000)
 #define HANDSHAKE_TIMEOUT_US INT64_C(15000000)
 #define MAX_FRAGMENT_COUNT MEDDISP_BLE_MAX_REASSEMBLED_MESSAGE
+/* Poll interval while ble_secure_transport_close() waits for the link. */
+#define CLOSE_POLL_MS 10U
+/* Length of a Bluetooth device address. */
+#define BLE_ADDRESS_SIZE 6U
+
+/* Work handed from another task to the NimBLE host task. */
+typedef enum
+{
+    TRANSPORT_REQUEST_SEND = 1,
+    TRANSPORT_REQUEST_CLOSE = 2
+} transport_request_kind_t;
+
+typedef struct
+{
+    transport_request_kind_t kind;
+    secure_channel_message_type_t message_type;
+    uint8_t payload[BLE_SECURE_TRANSPORT_MAX_TASK_PAYLOAD];
+    size_t payload_size;
+    uint32_t id;
+} transport_request_t;
 
 static const char *TAG = "ble_secure";
 static const ble_uuid128_t service_uuid =
@@ -37,6 +78,7 @@ static uint8_t plaintext[SECURE_CHANNEL_MAX_MESSAGE_SIZE];
 static uint8_t fragment_buffer[MEDDISP_BLE_MAX_FRAGMENT_PAYLOAD +
                                MEDDISP_BLE_FRAGMENT_HEADER_SIZE];
 static ble_secure_message_callback_t message_callback;
+static ble_secure_event_callback_t event_callback;
 static void *message_context;
 static uint16_t message_value_handle;
 static uint16_t active_connection = BLE_HS_CONN_HANDLE_NONE;
@@ -56,13 +98,117 @@ static size_t transmit_offset;
 static bool reassembly_active;
 static bool transmit_pending;
 static bool transport_started;
-static bool handshake_established;
 static esp_timer_handle_t handshake_timer;
+
+/* Flags read by other tasks; written by the host task under state_lock. */
+static portMUX_TYPE state_lock = portMUX_INITIALIZER_UNLOCKED;
+static bool handshake_established;
+static bool advertising_allowed;
+/* Connection handle of the accepted link until its DISCONNECT event. */
+static uint16_t link_handle = BLE_HS_CONN_HANDLE_NONE;
+
+/* Hand-over of send and close requests to the host task. */
+static TaskHandle_t host_task_handle;
+static struct ble_npl_event request_event;
+static transport_request_t pending_request;
+static uint32_t next_request_id;
+static uint32_t completed_request_id;
+static int completed_result;
+static SemaphoreHandle_t request_slot;
+static StaticSemaphore_t request_slot_storage;
+static SemaphoreHandle_t request_done;
+static StaticSemaphore_t request_done_storage;
 
 static int gatt_access(uint16_t connection_handle, uint16_t attribute_handle,
                        struct ble_gatt_access_ctxt *context, void *argument);
 static int start_advertising(void);
 static int gap_event(struct ble_gap_event *event, void *argument);
+
+/*
+ * Read whether the authenticated session exists (any task).
+ * Design Document, Chapter 2, Section 2.3.
+ */
+static bool get_established(void)
+{
+    bool established;
+
+    portENTER_CRITICAL(&state_lock);
+    established = handshake_established;
+    portEXIT_CRITICAL(&state_lock);
+    return established;
+}
+
+/*
+ * Set the session flag (host task only). Design Document, Chapter 2,
+ * Section 2.3.
+ */
+static void set_established(bool established)
+{
+    portENTER_CRITICAL(&state_lock);
+    handshake_established = established;
+    portEXIT_CRITICAL(&state_lock);
+}
+
+/*
+ * Whether advertising may be (re)started; false after the final close.
+ * Design Document, Chapter 6, Section 6.1, Requirement 1.7.
+ */
+static bool get_advertising_allowed(void)
+{
+    bool allowed;
+
+    portENTER_CRITICAL(&state_lock);
+    allowed = advertising_allowed;
+    portEXIT_CRITICAL(&state_lock);
+    return allowed;
+}
+
+/*
+ * Set the connection handle of the accepted link, or
+ * BLE_HS_CONN_HANDLE_NONE once it is down. Design Document, Chapter 2,
+ * Section 2.3.
+ */
+static void set_link_handle(uint16_t handle)
+{
+    portENTER_CRITICAL(&state_lock);
+    link_handle = handle;
+    portEXIT_CRITICAL(&state_lock);
+}
+
+/*
+ * Whether a BLE link is still up (until its DISCONNECT event).
+ * Design Document, Chapter 2, Section 2.3.
+ */
+static bool get_link_up(void)
+{
+    bool up;
+
+    portENTER_CRITICAL(&state_lock);
+    up = (link_handle != BLE_HS_CONN_HANDLE_NONE);
+    portEXIT_CRITICAL(&state_lock);
+    return up;
+}
+
+/*
+ * True if the caller runs in the NimBLE host task.
+ * Design Document, Chapter 2, Section 2.3.
+ */
+static bool in_host_task(void)
+{
+    return (host_task_handle != NULL) && (xTaskGetCurrentTaskHandle() == host_task_handle);
+}
+
+/*
+ * Report a connection event to the application (host task).
+ * Design Document, Chapter 6, Section 6.1, Requirement 3.2.
+ */
+static void emit_event(ble_secure_event_t event)
+{
+    if (event_callback != NULL)
+    {
+        event_callback(event, message_context);
+    }
+}
 
 /*
  * Disconnect a peer that has not completed the PSK-authenticated handshake
@@ -71,9 +217,9 @@ static int gap_event(struct ble_gap_event *event, void *argument);
 static void handshake_timeout(void *argument)
 {
     (void)argument;
-    if ((active_connection != BLE_HS_CONN_HANDLE_NONE) &&
-        !handshake_established)
+    if ((active_connection != BLE_HS_CONN_HANDLE_NONE) && !get_established())
     {
+        ESP_LOGW(TAG, "Handshake not completed within 15 s: disconnecting");
         (void)ble_gap_terminate(active_connection, BLE_ERR_REM_USER_CONN_TERM);
     }
 }
@@ -125,8 +271,10 @@ static void clear_reassembly(void)
  */
 static void reset_session(void)
 {
+    bool was_established = get_established();
+
     active_connection = BLE_HS_CONN_HANDLE_NONE;
-    handshake_established = false;
+    set_established(false);
     transmit_pending = false;
     if (handshake_timer != NULL)
     {
@@ -139,6 +287,10 @@ static void reset_session(void)
     mbedtls_platform_zeroize(protected_message, sizeof(protected_message));
     mbedtls_platform_zeroize(plaintext, sizeof(plaintext));
     mbedtls_platform_zeroize(fragment_buffer, sizeof(fragment_buffer));
+    if (was_established)
+    {
+        emit_event(BLE_SECURE_EVENT_DISCONNECTED);
+    }
 }
 
 /*
@@ -157,7 +309,12 @@ static void close_connection(void)
     }
 }
 
-/* Send one unfragmented GATT notification within the negotiated MTU. */
+/*
+ * Send one unfragmented GATT notification within the negotiated MTU.
+ * Returns 0, BLE_SECURE_TRANSPORT_BUSY if NimBLE has no buffer free (the
+ * mbuf is consumed either way), or -1. Design Document, Chapter 2,
+ * Section 2.2 (ble_gatts_notify_custom()).
+ */
 static int notify_raw(const uint8_t *data, size_t size)
 {
     struct os_mbuf *om;
@@ -175,13 +332,23 @@ static int notify_raw(const uint8_t *data, size_t size)
         return -1;
     }
     result = ble_gatts_notify_custom(active_connection, message_value_handle, om);
+    if (result == BLE_HS_ENOMEM)
+    {
+        return BLE_SECURE_TRANSPORT_BUSY;
+    }
     return (result == 0) ? 0 : -1;
 }
 
-/* Notify the next fragment of the pending protected message. */
+/*
+ * Notify the next fragment of the pending protected message; returns the
+ * result of notify_raw() and advances only on success.
+ * Design Document, Chapter 2, Section 2.1 (Bluetooth communication).
+ */
 static int send_next_notification(void)
 {
     size_t chunk = transmit_message_size - transmit_offset;
+    int result;
+
     if (!transmit_pending)
     {
         return 0;
@@ -196,9 +363,10 @@ static int send_next_notification(void)
     write_u16_be(&fragment_buffer[6], (uint16_t)chunk);
     (void)memcpy(&fragment_buffer[MEDDISP_BLE_FRAGMENT_HEADER_SIZE],
                  &protected_message[transmit_offset], chunk);
-    if (notify_raw(fragment_buffer, chunk + MEDDISP_BLE_FRAGMENT_HEADER_SIZE) != 0)
+    result = notify_raw(fragment_buffer, chunk + MEDDISP_BLE_FRAGMENT_HEADER_SIZE);
+    if (result != 0)
     {
-        return -1;
+        return result;
     }
     transmit_offset += chunk;
     ++transmit_fragment_index;
@@ -214,11 +382,15 @@ static int send_next_notification(void)
 
 /*
  * Start fragmented transmission of a protected message once the negotiated
- * MTU carries a full fragment.
+ * MTU carries a full fragment. If the first fragment finds no NimBLE buffer,
+ * nothing was sent: the message is dropped and BLE_SECURE_TRANSPORT_BUSY is
+ * returned, so the caller can retry with a new sequence number.
  * Design Document, Chapter 2, Section 2.1 (Bluetooth communication).
  */
 static int notify_protected(const uint8_t *data, size_t size)
 {
+    int result;
+
     if ((data == NULL) || (size == 0U) || (size > sizeof(protected_message)) ||
         transmit_pending ||
         (ble_att_mtu(active_connection) <
@@ -233,7 +405,23 @@ static int notify_protected(const uint8_t *data, size_t size)
     transmit_message_size = size;
     transmit_offset = 0U;
     transmit_pending = true;
-    return send_next_notification();
+    result = send_next_notification();
+    if ((result == BLE_SECURE_TRANSPORT_BUSY) && (transmit_fragment_index == 0U))
+    {
+        transmit_pending = false;
+        mbedtls_platform_zeroize(protected_message, transmit_message_size);
+        transmit_message_size = 0U;
+        transmit_offset = 0U;
+    }
+    else if (result != 0)
+    {
+        result = -1;
+    }
+    else
+    {
+        /* First fragment sent; the rest follows on BLE_GAP_EVENT_NOTIFY_TX. */
+    }
+    return result;
 }
 
 /*
@@ -257,11 +445,15 @@ static int process_handshake_message(const uint8_t *data, size_t size)
     {
         return -1;
     }
+    /* Stack reserve of the host task after the ECDHE step (decision: 6144 bytes). */
+    ESP_LOGI(TAG, "NimBLE host stack: %u bytes never used",
+             (unsigned int)uxTaskGetStackHighWaterMark(NULL));
     if (established)
     {
-        handshake_established = true;
+        set_established(true);
         (void)esp_timer_stop(handshake_timer);
         ESP_LOGI(TAG, "BLE secure-channel handshake established");
+        emit_event(BLE_SECURE_EVENT_ESTABLISHED);
     }
     return 0;
 }
@@ -396,7 +588,7 @@ static int gatt_access(uint16_t connection_handle, uint16_t attribute_handle,
         return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
     }
 
-    if (!handshake_established)
+    if (!get_established())
     {
         if (process_handshake_message(value, value_size) != 0)
         {
@@ -444,6 +636,10 @@ static int start_advertising(void)
     const char *name = "MedDisp";
     int result;
 
+    if (!get_advertising_allowed())
+    {
+        return 0;
+    }
     (void)memset(&fields, 0, sizeof(fields));
     fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
     fields.uuids128 = (ble_uuid128_t *)&service_uuid;
@@ -481,15 +677,17 @@ static int gap_event(struct ble_gap_event *event, void *argument)
                 (void)start_advertising();
                 return 0;
             }
-            if (active_connection != BLE_HS_CONN_HANDLE_NONE)
+            if ((active_connection != BLE_HS_CONN_HANDLE_NONE) || !get_advertising_allowed())
             {
                 (void)ble_gap_terminate(event->connect.conn_handle,
                                         BLE_ERR_REM_USER_CONN_TERM);
                 return 0;
             }
+            ESP_LOGI(TAG, "BLE central connected");
             active_connection = event->connect.conn_handle;
+            set_link_handle(event->connect.conn_handle);
             clear_reassembly();
-            handshake_established = false;
+            set_established(false);
             if (secure_channel_init(&secure_channel, SECURE_CHANNEL_ROLE_SERVER,
                                     commissioned_psk) != 0)
             {
@@ -520,12 +718,19 @@ static int gap_event(struct ble_gap_event *event, void *argument)
             {
                 reset_session();
             }
+            if (event->disconnect.conn.conn_handle == link_handle)
+            {
+                ESP_LOGI(TAG, "BLE link closed (reason 0x%x)",
+                         (unsigned int)event->disconnect.reason);
+                set_link_handle(BLE_HS_CONN_HANDLE_NONE);
+            }
             (void)start_advertising();
             break;
         case BLE_GAP_EVENT_SUBSCRIBE:
             if ((event->subscribe.conn_handle == active_connection) &&
                 (event->subscribe.cur_notify == 0U))
             {
+                ESP_LOGW(TAG, "Notifications disabled by the central: disconnecting");
                 close_connection();
             }
             break;
@@ -534,6 +739,9 @@ static int gap_event(struct ble_gap_event *event, void *argument)
                 (event->mtu.value < MEDDISP_BLE_FRAGMENT_HEADER_SIZE +
                                     MEDDISP_BLE_MAX_FRAGMENT_PAYLOAD + 3U))
             {
+                ESP_LOGW(TAG, "ATT MTU %u below %u: disconnecting",
+                         (unsigned int)event->mtu.value,
+                         MEDDISP_BLE_REQUIRED_ATT_MTU);
                 close_connection();
             }
             break;
@@ -543,12 +751,41 @@ static int gap_event(struct ble_gap_event *event, void *argument)
     return 0;
 }
 
-/* Start advertising when the NimBLE host and controller are synchronized. */
+/*
+ * Log the own BLE address, which the Raspberry Pi configuration needs
+ * (device address, Requirement 4.8). The address is not secret.
+ * Design Document, Chapter 6, Section 6.2, Requirement 4.8.
+ */
+static void log_own_address(void)
+{
+    uint8_t address[BLE_ADDRESS_SIZE];
+
+    if (ble_hs_id_copy_addr(own_address_type, address, NULL) == 0)
+    {
+        /* NimBLE stores the address least significant byte first. */
+        ESP_LOGI(TAG, "BLE address %02X:%02X:%02X:%02X:%02X:%02X (%s)",
+                 (unsigned int)address[5], (unsigned int)address[4],
+                 (unsigned int)address[3], (unsigned int)address[2],
+                 (unsigned int)address[1], (unsigned int)address[0],
+                 (own_address_type == BLE_OWN_ADDR_PUBLIC) ? "public" : "random");
+    }
+    else
+    {
+        ESP_LOGW(TAG, "Own BLE address not available");
+    }
+}
+
+/*
+ * Log the own address and start advertising when the NimBLE host and
+ * controller are synchronized. Design Document, Chapter 6, Section 6.1,
+ * Requirement 3.1.
+ */
 static void host_sync(void)
 {
     int result = ble_hs_id_infer_auto(0, &own_address_type);
     if (result == 0)
     {
+        log_own_address();
         result = start_advertising();
     }
     if (result != 0)
@@ -557,24 +794,154 @@ static void host_sync(void)
     }
 }
 
+/*
+ * Final close in the host task: stop advertising for good, terminate the
+ * connection, erase the session and the stored PSK.
+ * Design Document, Chapter 6, Section 6.1, Requirement 1.7.
+ */
+static void close_transport(void)
+{
+    portENTER_CRITICAL(&state_lock);
+    advertising_allowed = false;
+    portEXIT_CRITICAL(&state_lock);
+    if (ble_gap_adv_active() != 0)
+    {
+        (void)ble_gap_adv_stop();
+    }
+    close_connection();
+    mbedtls_platform_zeroize(commissioned_psk, sizeof(commissioned_psk));
+    ESP_LOGI(TAG, "BLE transport closed: advertising stopped");
+}
+
+/*
+ * Run a request handed over by another task in the host task, publish its
+ * result and free the request slot. Design Document, Chapter 2,
+ * Section 2.3.
+ */
+static void request_event_handler(struct ble_npl_event *event)
+{
+    int result = BLE_SECURE_TRANSPORT_OK;
+
+    (void)event;
+    if (pending_request.kind == TRANSPORT_REQUEST_CLOSE)
+    {
+        close_transport();
+    }
+    else
+    {
+        result = ble_secure_transport_send(pending_request.message_type,
+                                           pending_request.payload,
+                                           pending_request.payload_size);
+    }
+    mbedtls_platform_zeroize(pending_request.payload, sizeof(pending_request.payload));
+    completed_request_id = pending_request.id;
+    completed_result = result;
+    (void)xSemaphoreGive(request_done);
+    (void)xSemaphoreGive(request_slot);
+}
+
+/*
+ * Hand a request to the host task and wait at most timeout_ms for its
+ * result. The slot is freed by the host task, so a late result after a
+ * timeout cannot be mixed up with the next request (request id).
+ * Returns BLE_SECURE_TRANSPORT_BUSY on a timeout.
+ * Design Document, Chapter 2, Section 2.3.
+ */
+static int submit_request(transport_request_kind_t kind,
+                          secure_channel_message_type_t message_type,
+                          const uint8_t *payload,
+                          size_t payload_size,
+                          uint32_t timeout_ms)
+{
+    const TickType_t timeout_ticks = pdMS_TO_TICKS(timeout_ms);
+    const TickType_t start_ticks = xTaskGetTickCount();
+    TickType_t elapsed_ticks;
+    uint32_t id;
+    bool completed = false;
+    int result = BLE_SECURE_TRANSPORT_BUSY;
+
+    if (xSemaphoreTake(request_slot, timeout_ticks) != pdTRUE)
+    {
+        return BLE_SECURE_TRANSPORT_BUSY;
+    }
+    ++next_request_id;
+    if (next_request_id == 0U)
+    {
+        next_request_id = 1U;
+    }
+    id = next_request_id;
+    pending_request.kind = kind;
+    pending_request.message_type = message_type;
+    pending_request.payload_size = payload_size;
+    pending_request.id = id;
+    if (payload_size != 0U)
+    {
+        (void)memcpy(pending_request.payload, payload, payload_size);
+    }
+    ble_npl_eventq_put(nimble_port_get_dflt_eventq(), &request_event);
+
+    elapsed_ticks = xTaskGetTickCount() - start_ticks;
+    while (!completed && (elapsed_ticks < timeout_ticks))
+    {
+        if ((xSemaphoreTake(request_done, timeout_ticks - elapsed_ticks) == pdTRUE) &&
+            (completed_request_id == id))
+        {
+            result = completed_result;
+            completed = true;
+        }
+        elapsed_ticks = xTaskGetTickCount() - start_ticks;
+    }
+    return result;
+}
+
 /* Run the NimBLE host event loop until the port is shut down. */
 static void host_task(void *argument)
 {
     (void)argument;
+    host_task_handle = xTaskGetCurrentTaskHandle();
     nimble_port_run();
     nimble_port_freertos_deinit();
 }
 
 /*
+ * Undo a partly completed ble_secure_transport_start(): delete the timers,
+ * deinitialise NimBLE if it was initialised, and erase the stored PSK.
+ * Design Document, Chapter 6, Section 6.2, Requirement 4.7.
+ */
+static void start_cleanup(bool nimble_initialised)
+{
+    if (reassembly_timer != NULL)
+    {
+        (void)esp_timer_delete(reassembly_timer);
+        reassembly_timer = NULL;
+    }
+    if (handshake_timer != NULL)
+    {
+        (void)esp_timer_delete(handshake_timer);
+        handshake_timer = NULL;
+    }
+    if (nimble_initialised)
+    {
+        (void)nimble_port_deinit();
+    }
+    mbedtls_platform_zeroize(commissioned_psk, sizeof(commissioned_psk));
+}
+
+/*
  * Start the NimBLE peripheral using the commissioned PSK; refuse to start
- * without a non-zero key and a message callback.
+ * without a non-zero key and a message callback. Order: argument checks,
+ * request semaphores and timers, nimble_port_init() (creates the host
+ * lock), then the NimBLE calls that need it (preferred ATT MTU, GATT
+ * services, request event), and nimble_port_freertos_init() last.
  * Design Document, Chapter 6, Section 6.2, Requirements 4.7 and 4.8.
  */
 int ble_secure_transport_start(const uint8_t psk[SECURE_CHANNEL_PSK_SIZE],
                                ble_secure_message_callback_t on_message,
+                               ble_secure_event_callback_t on_event,
                                void *context)
 {
     int result;
+    esp_err_t esp_result;
     size_t index;
     bool has_nonzero_psk = false;
     const esp_timer_create_args_t handshake_timer_args = {
@@ -601,86 +968,175 @@ int ble_secure_transport_start(const uint8_t psk[SECURE_CHANNEL_PSK_SIZE],
     {
         return -1;
     }
-    (void)memcpy(commissioned_psk, psk, sizeof(commissioned_psk));
-    message_callback = on_message;
-    message_context = context;
-    (void)ble_att_set_preferred_mtu(MEDDISP_BLE_FRAGMENT_HEADER_SIZE +
-                                    MEDDISP_BLE_MAX_FRAGMENT_PAYLOAD + 3U);
-    result = esp_timer_create(&handshake_timer_args, &handshake_timer);
-    if (result != ESP_OK)
+
+    request_slot = xSemaphoreCreateBinaryStatic(&request_slot_storage);
+    request_done = xSemaphoreCreateBinaryStatic(&request_done_storage);
+    if ((request_slot == NULL) || (request_done == NULL))
     {
-        mbedtls_platform_zeroize(commissioned_psk, sizeof(commissioned_psk));
         return -1;
     }
-    result = esp_timer_create(&timer_args, &reassembly_timer);
-    if (result != ESP_OK)
+    (void)xSemaphoreGive(request_slot);
+
+    esp_result = esp_timer_create(&handshake_timer_args, &handshake_timer);
+    if (esp_result == ESP_OK)
     {
-        (void)esp_timer_delete(handshake_timer);
-        handshake_timer = NULL;
-        mbedtls_platform_zeroize(commissioned_psk, sizeof(commissioned_psk));
+        esp_result = esp_timer_create(&timer_args, &reassembly_timer);
+    }
+    if (esp_result != ESP_OK)
+    {
+        ESP_LOGE(TAG, "BLE timers could not be created: %s", esp_err_to_name(esp_result));
+        start_cleanup(false);
         return -1;
     }
-    result = nimble_port_init();
-    if (result != 0)
+
+    /* Must run before any other NimBLE call: it creates the host lock. */
+    esp_result = nimble_port_init();
+    if (esp_result != ESP_OK)
     {
-        (void)esp_timer_delete(reassembly_timer);
-        (void)esp_timer_delete(handshake_timer);
-        reassembly_timer = NULL;
-        handshake_timer = NULL;
-        mbedtls_platform_zeroize(commissioned_psk, sizeof(commissioned_psk));
+        ESP_LOGE(TAG, "NimBLE could not be initialised: %s", esp_err_to_name(esp_result));
+        start_cleanup(false);
         return -1;
     }
-    result = ble_gatts_count_cfg(services);
+
+    result = ble_att_set_preferred_mtu(MEDDISP_BLE_REQUIRED_ATT_MTU);
+    if (result == 0)
+    {
+        result = ble_gatts_count_cfg(services);
+    }
     if (result == 0)
     {
         result = ble_gatts_add_svcs(services);
     }
     if (result != 0)
     {
-        if (reassembly_timer != NULL)
-        {
-            (void)esp_timer_delete(reassembly_timer);
-        }
-        if (handshake_timer != NULL)
-        {
-            (void)esp_timer_delete(handshake_timer);
-        }
-        reassembly_timer = NULL;
-        handshake_timer = NULL;
-        nimble_port_deinit();
-        mbedtls_platform_zeroize(commissioned_psk, sizeof(commissioned_psk));
+        ESP_LOGE(TAG, "BLE MTU or GATT setup failed: %d", result);
+        start_cleanup(true);
         return -1;
     }
+
+    (void)memcpy(commissioned_psk, psk, sizeof(commissioned_psk));
+    message_callback = on_message;
+    event_callback = on_event;
+    message_context = context;
+    ble_npl_event_init(&request_event, request_event_handler, NULL);
+    advertising_allowed = true;
     ble_hs_cfg.sync_cb = host_sync;
     transport_started = true;
+    /* Starts the host task; returns nothing (ESP-IDF v5.5 API). */
     nimble_port_freertos_init(host_task);
     return 0;
 }
 
 /*
- * Encrypt and notify one application message to the Pi.
- * Design Document, Chapter 6, Section 6.2, Requirements 4.2 and 4.3.
+ * Encrypt and notify one application message to the Pi (host task).
+ * A busy transmitter or full NimBLE buffers return
+ * BLE_SECURE_TRANSPORT_BUSY without closing the connection; an encryption
+ * or transport failure closes it. Design Document, Chapter 6, Section 6.2,
+ * Requirements 4.2 and 4.3.
  */
 int ble_secure_transport_send(secure_channel_message_type_t message_type,
-                             const uint8_t *data, size_t size)
+                              const uint8_t *data, size_t size)
 {
     size_t protected_size = 0U;
-    if (!handshake_established || (active_connection == BLE_HS_CONN_HANDLE_NONE) ||
-        transmit_pending ||
-        (size > SECURE_CHANNEL_MAX_MESSAGE_SIZE) ||
-        (secure_channel_seal(&secure_channel, message_type, data, size,
-                             protected_message, sizeof(protected_message),
-                             &protected_size) != 0) ||
-        (notify_protected(protected_message, protected_size) != 0))
+    int result;
+
+    if (!get_established() || (active_connection == BLE_HS_CONN_HANDLE_NONE) ||
+        ((data == NULL) && (size != 0U)) || (size > SECURE_CHANNEL_MAX_MESSAGE_SIZE))
+    {
+        return BLE_SECURE_TRANSPORT_ERROR;
+    }
+    if (transmit_pending)
+    {
+        return BLE_SECURE_TRANSPORT_BUSY;
+    }
+    if (secure_channel_seal(&secure_channel, message_type, data, size, protected_message,
+                            sizeof(protected_message), &protected_size) != 0)
     {
         close_connection();
-        return -1;
+        return BLE_SECURE_TRANSPORT_ERROR;
     }
-    return 0;
+    result = notify_protected(protected_message, protected_size);
+    if (result == BLE_SECURE_TRANSPORT_BUSY)
+    {
+        /* Nothing sent; the used sequence number leaves a gap, which the
+         * receiver accepts (strictly increasing numbers). */
+        return BLE_SECURE_TRANSPORT_BUSY;
+    }
+    if (result != 0)
+    {
+        close_connection();
+        return BLE_SECURE_TRANSPORT_ERROR;
+    }
+    return BLE_SECURE_TRANSPORT_OK;
 }
 
-/* Report whether the PSK-authenticated handshake has completed. */
+/*
+ * Send one application message from another task through the host task.
+ * Design Document, Chapter 2, Section 2.3, and Chapter 6, Section 6.2,
+ * Requirements 4.2 and 4.3.
+ */
+int ble_secure_transport_send_from_task(secure_channel_message_type_t message_type,
+                                        const uint8_t *plaintext,
+                                        size_t plaintext_size,
+                                        uint32_t timeout_ms)
+{
+    if (!transport_started || ((plaintext == NULL) && (plaintext_size != 0U)) ||
+        (plaintext_size > BLE_SECURE_TRANSPORT_MAX_TASK_PAYLOAD))
+    {
+        return BLE_SECURE_TRANSPORT_ERROR;
+    }
+    if (in_host_task())
+    {
+        return ble_secure_transport_send(message_type, plaintext, plaintext_size);
+    }
+    if (!get_established())
+    {
+        return BLE_SECURE_TRANSPORT_ERROR;
+    }
+    return submit_request(TRANSPORT_REQUEST_SEND, message_type, plaintext, plaintext_size,
+                          timeout_ms);
+}
+
+/*
+ * Close the transport for good and wait for the link to go down.
+ * Design Document, Chapter 6, Section 6.1, Requirement 1.7.
+ */
+int ble_secure_transport_close(uint32_t timeout_ms)
+{
+    const TickType_t timeout_ticks = pdMS_TO_TICKS(timeout_ms);
+    const TickType_t start_ticks = xTaskGetTickCount();
+    int result;
+
+    if (!transport_started)
+    {
+        return BLE_SECURE_TRANSPORT_OK;
+    }
+    if (in_host_task())
+    {
+        close_transport();
+        return get_link_up() ? BLE_SECURE_TRANSPORT_BUSY : BLE_SECURE_TRANSPORT_OK;
+    }
+    result = submit_request(TRANSPORT_REQUEST_CLOSE, SECURE_CHANNEL_MESSAGE_DAY_END, NULL, 0U,
+                            timeout_ms);
+    while ((result == BLE_SECURE_TRANSPORT_OK) && get_link_up())
+    {
+        if ((xTaskGetTickCount() - start_ticks) >= timeout_ticks)
+        {
+            result = BLE_SECURE_TRANSPORT_BUSY;
+        }
+        else
+        {
+            vTaskDelay(pdMS_TO_TICKS(CLOSE_POLL_MS));
+        }
+    }
+    return result;
+}
+
+/*
+ * Report whether the PSK-authenticated handshake has completed (any task).
+ * Design Document, Chapter 6, Section 6.1, Requirement 3.2.
+ */
 int ble_secure_transport_is_established(void)
 {
-    return handshake_established ? 1 : 0;
+    return get_established() ? 1 : 0;
 }

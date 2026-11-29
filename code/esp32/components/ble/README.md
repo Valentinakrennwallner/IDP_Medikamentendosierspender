@@ -27,22 +27,95 @@ subscription and a negotiated MTU large enough for 180-byte fragments, and
 closes the connection on malformed, out-of-order, timed-out, replayed, or
 unauthenticated input. The transport rejects an all-zero PSK and disconnects
 if the secure-channel handshake does not finish within 15 seconds.
-`ble_secure_transport_send()` encrypts typed messages
-and emits ordered GATT fragments; call it from the NimBLE host task, such as
-inside the authenticated message callback.
+
+### Transport interface (task 18, step A)
+
+| Function | Task | Purpose |
+|---|---|---|
+| `ble_secure_transport_start(psk, on_message, on_event, context)` | `app_main` | start with the key from `persistence_psk_load()`; the caller erases its copy afterwards |
+| `ble_secure_transport_send()` | NimBLE host task only (callbacks) | seal and notify one message |
+| `ble_secure_transport_send_from_task()` | any other task | copy the message (at most 64 bytes), let the host task send it, wait at most `timeout_ms` |
+| `ble_secure_transport_close(timeout_ms)` | any task (day end) | stop advertising for good, terminate the link, erase session and PSK, wait for the link to go down |
+| `ble_secure_transport_is_established()` | any task | 1 while an authenticated session exists |
+
+- **Start order:** argument and key checks, request semaphores and timers,
+  `nimble_port_init()` (checked; it creates the NimBLE host lock), then the
+  calls that need the host (`ble_att_set_preferred_mtu()`, GATT services,
+  request event), and `nimble_port_freertos_init()` last. Every failure
+  after `nimble_port_init()` deinitialises NimBLE, deletes the timers and
+  erases the stored key. (The first hardware start crashed with
+  LoadProhibited in `ble_hs_lock()` because the preferred MTU was set
+  before `nimble_port_init()`.)
+- **Events** (`on_event`, NimBLE host task, keep short):
+  `BLE_SECURE_EVENT_ESTABLISHED` after the PSK-authenticated handshake,
+  `BLE_SECURE_EVENT_DISCONNECTED` when an authenticated session ends (by
+  either side, also through `close`).
+- **Results:** `BLE_SECURE_TRANSPORT_OK`; `..._BUSY` = nothing sent,
+  connection kept (a message is still being transmitted, NimBLE has no
+  buffer free, or the host task did not answer in time), retry later;
+  `..._ERROR` = no authenticated connection or invalid argument, or the
+  connection was closed after an encryption or transport failure. A busy
+  first fragment no longer closes the connection; the used secure-channel
+  sequence number leaves a gap, which the receiver accepts (strictly
+  increasing numbers).
+- **Sending from other tasks:** the request is handed to the host task as a
+  NimBLE event (`ble_npl_eventq_put()` on the default queue). Only one
+  request is in flight; the host task frees the slot after it has run the
+  request, and a request id keeps a late result after a timeout from being
+  taken for the next request. All connection and session state is owned by
+  the host task; other tasks only read flags behind a spinlock.
+- **Close:** after `ble_secure_transport_close()` advertising is never
+  restarted (also not after the DISCONNECT event), a new connection is
+  rejected, and the stored PSK is erased. Only the reset button (EN) starts
+  BLE again (Requirement 1.7).
+- **Log:** own BLE address and address type once the host is synchronised
+  (`BLE address XX:XX:XX:XX:XX:XX (public)`, needed for `device_address` in
+  the Raspberry Pi configuration; not secret), central connected, link
+  closed with reason, handshake timeout, MTU too small, notifications
+  disabled, and the unused NimBLE host stack after each handshake step. Never
+  the PSK, keys or message contents.
+
+### Deviations from the Design Document
+
+- **Priority of the NimBLE host task:** ESP-IDF v5.5.6 creates the host task
+  with the fixed priority `configMAX_PRIORITIES - 4` (21,
+  `nimble_port_freertos.c`); it is not configurable. Table 2 (Chapter 2,
+  Section 2.3) gives "medium" for Bluetooth communication. The host task
+  only runs short GATT/GAP callbacks and the handshake; the application
+  logic of the BLE thread (task 18, step C) runs in its own task with
+  priority 4 ("medium").
+- **Host task stack:** 6144 bytes instead of the default 4096
+  (`CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE` in `sdkconfig.defaults` and
+  `sdkconfig`), because the ECDHE/PSK handshake runs in this task. The
+  unused reserve is logged and checked in the hardware test.
 
 The mbedTLS backend implements the shared P-256 ECDHE/PSK handshake,
 HKDF-SHA-256 derivation, and AES-256-GCM framing in
-`secure_channel_mbedtls.c`. The commissioned key is loaded with
+`secure_channel_mbedtls.c`.
+
+ESP-IDF mbedTLS configuration it needs (`sdkconfig.defaults`):
+`CONFIG_MBEDTLS_HKDF_C=y` (off by default in ESP-IDF v5.5; without it the
+link fails with `undefined reference to mbedtls_hkdf`), and
+`CONFIG_MBEDTLS_ECP_C`, `CONFIG_MBEDTLS_ECDH_C`,
+`CONFIG_MBEDTLS_ECP_DP_SECP256R1_ENABLED`, `CONFIG_MBEDTLS_AES_C` and
+`CONFIG_MBEDTLS_GCM_C` (on by default, listed so they are not switched off
+unnoticed). SHA-256 and the MD/HMAC wrappers are always enabled by ESP-IDF
+(`mbedtls/esp_config.h`). `sdkconfig` is not tracked: an existing local
+`sdkconfig` keeps its old values, so set the option with `idf.py menuconfig`
+or delete `sdkconfig` to regenerate it from the defaults. The commissioned key is loaded with
 `persistence_psk_load()` (`components/persistence`, task 17); it is written
 only on `PERSISTENCE_OK` and zeroed otherwise. Start the transport only with
 a key from that loader (fail closed: without `PERSISTENCE_OK` BLE stays
 disabled); do not embed a default key. Without a valid key, the serial
 commissioning `psk_commission()` (`components/psk_commissioning`) stores
-one. `app_main()` does not start advertising yet (tasks 18, 21).
+one. `app_main()` loads the key after the calibration and starts the transport
+only on `PERSISTENCE_OK`; otherwise the red LED flashes and `psk_commission()`
+runs, followed by a restart (task 18, step A). Until the STARTUP handling
+exists (task 18, steps B and C), every authenticated application message is
+rejected, which closes the connection.
 Heartbeat scheduling remains transport-independent and is not wired to the
 transport until the application provides monotonic-clock and autonomous-mode
-callbacks.
+callbacks (task 19).
 
 The shared `startup_protocol` ESP-IDF component provides the startup
 schedule/time decoder. In the authenticated-message callback, pass a

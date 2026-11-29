@@ -36,6 +36,7 @@ if the secure-channel handshake does not finish within 15 seconds.
 | `ble_secure_transport_send()` | NimBLE host task only (callbacks) | seal and notify one message |
 | `ble_secure_transport_send_from_task()` | any other task | copy the message (at most 64 bytes), let the host task send it, wait at most `timeout_ms` |
 | `ble_secure_transport_close(timeout_ms)` | any task (day end) | stop advertising for good, terminate the link, erase session and PSK, wait for the link to go down |
+| `ble_secure_transport_disconnect(timeout_ms)` | any task (task 18, step C) | terminate the current link and erase the session, but keep advertising so that the central can reconnect (e.g. after a missing or invalid STARTUP) |
 | `ble_secure_transport_is_established()` | any task | 1 while an authenticated session exists |
 
 - **Start order:** argument and key checks, request semaphores and timers,
@@ -110,9 +111,11 @@ disabled); do not embed a default key. Without a valid key, the serial
 commissioning `psk_commission()` (`components/psk_commissioning`) stores
 one. `app_main()` loads the key after the calibration and starts the transport
 only on `PERSISTENCE_OK`; otherwise the red LED flashes and `psk_commission()`
-runs, followed by a restart (task 18, step A). Until the STARTUP handling
-exists (task 18, steps B and C), every authenticated application message is
-rejected, which closes the connection.
+runs, followed by a restart (task 18, step A). The application BLE thread
+`main/app_ble.c` (task 18, steps B and C) owns the callbacks: STARTUP is
+passed to `components/startup_session`, ACKNOWLEDGEMENT is accepted (for
+the heartbeat of task 19), any other application message is rejected, which
+closes the connection.
 Heartbeat scheduling remains transport-independent and is not wired to the
 transport until the application provides monotonic-clock and autonomous-mode
 callbacks (task 19).

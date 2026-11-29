@@ -314,6 +314,27 @@ if(BUILD_TESTING)
     target_link_libraries(day_end_test PRIVATE m)
     add_test(NAME day_end_tests COMMAND day_end_test)
 
+    add_executable(startup_session_test
+        ../esp32/test/startup_session_test.c
+        ../esp32/components/startup_session/startup_session.c
+        ../esp32/components/ble/startup_receiver.c
+        ../esp32/components/dosing/dosing.c
+        ../protocol/src/startup_message.c
+    )
+    target_include_directories(startup_session_test PRIVATE
+        ../protocol/include
+        ../esp32/components/dosing
+        ../esp32/components/wall_clock
+        ../esp32/components/ble
+        ../esp32/components/startup_session
+    )
+    target_compile_options(startup_session_test PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+    add_test(NAME startup_session_tests COMMAND startup_session_test)
+
     add_executable(report_buffer_test
         ../esp32/test/report_buffer_test.c
         ../esp32/components/report_buffer/report_buffer.c

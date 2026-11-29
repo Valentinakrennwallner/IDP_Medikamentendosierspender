@@ -102,6 +102,16 @@ int ble_secure_transport_send_from_task(secure_channel_message_type_t message_ty
 int ble_secure_transport_close(uint32_t timeout_ms);
 
 /*
+ * Terminate the current connection (session erased) but keep advertising,
+ * so that the central can reconnect, e.g. after a missing or invalid
+ * STARTUP. Waits at most timeout_ms until the link is down (not when called
+ * from the host task). Returns BLE_SECURE_TRANSPORT_OK if no link remains,
+ * BLE_SECURE_TRANSPORT_BUSY on a timeout. Design Document, Chapter 6,
+ * Section 6.1, Requirements 3.2 and 3.3.
+ */
+int ble_secure_transport_disconnect(uint32_t timeout_ms);
+
+/*
  * 1 while an authenticated session exists, otherwise 0. Safe from any task.
  * Design Document, Chapter 6, Section 6.1, Requirement 3.2.
  */

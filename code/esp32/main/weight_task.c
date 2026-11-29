@@ -38,6 +38,7 @@
 
 #include <stddef.h>
 
+#include "app_led.h"
 #include "app_tasks.h"
 #include "day_end.h"
 #include "day_end_sequence.h"
@@ -46,7 +47,6 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
-#include "led_status.h"
 #include "report_buffer_service.h"
 #include "wall_clock_service.h"
 #include "weight_monitor.h"
@@ -108,31 +108,26 @@ static void weight_task_report_sensor_recovered(void)
 }
 
 /*
- * Apply the LED change requested by weight_monitor: flashing red when a
- * sensor fault starts, off when valid values return (the dose evaluation
- * sets the LED again later). Design Document, Chapter 2, Section 2.1 (LED
- * status display), and Chapter 6, Section 6.1, Requirement 2.6.
+ * Apply the LED change requested by weight_monitor through app_led:
+ * sensor-fault indication on when a fault starts, off when valid values
+ * return. The LED only goes off if "no schedule and time" is not active
+ * either (task 18, Requirement 3.3); the dose evaluation sets the LED again
+ * later. Design Document, Chapter 2, Section 2.1 (LED status display), and
+ * Chapter 6, Section 6.1, Requirements 2.6 and 3.3.
  */
 static void weight_task_apply_led(weight_monitor_led_t led_request)
 {
-    esp_err_t result = ESP_OK;
-
     if (led_request == WEIGHT_MONITOR_LED_FAULT_FLASH)
     {
-        result = led_status_set(LED_STATUS_FAULT_FLASH);
+        app_led_set_sensor_fault(true);
     }
     else if (led_request == WEIGHT_MONITOR_LED_OFF)
     {
-        result = led_status_set(LED_STATUS_OFF);
+        app_led_set_sensor_fault(false);
     }
     else
     {
         /* WEIGHT_MONITOR_LED_NONE: keep the current LED state. */
-    }
-
-    if (result != ESP_OK)
-    {
-        ESP_LOGE(WEIGHT_TASK_LOG_TAG, "LED update failed: %s", esp_err_to_name(result));
     }
 }
 

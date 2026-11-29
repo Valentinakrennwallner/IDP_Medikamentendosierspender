@@ -50,7 +50,8 @@
 typedef enum
 {
     TRANSPORT_REQUEST_SEND = 1,
-    TRANSPORT_REQUEST_CLOSE = 2
+    TRANSPORT_REQUEST_CLOSE = 2,
+    TRANSPORT_REQUEST_DISCONNECT = 3
 } transport_request_kind_t;
 
 typedef struct
@@ -827,6 +828,11 @@ static void request_event_handler(struct ble_npl_event *event)
     {
         close_transport();
     }
+    else if (pending_request.kind == TRANSPORT_REQUEST_DISCONNECT)
+    {
+        /* Keeps advertising: the central may reconnect. */
+        close_connection();
+    }
     else
     {
         result = ble_secure_transport_send(pending_request.message_type,
@@ -1098,10 +1104,13 @@ int ble_secure_transport_send_from_task(secure_channel_message_type_t message_ty
 }
 
 /*
- * Close the transport for good and wait for the link to go down.
- * Design Document, Chapter 6, Section 6.1, Requirement 1.7.
+ * Run a close or disconnect request in the host task and wait until the
+ * link is down, at most timeout_ms in total. Called from the host task the
+ * request runs directly and nothing is waited for.
+ * Design Document, Chapter 2, Section 2.3, and Chapter 6, Section 6.1,
+ * Requirements 1.7 and 3.3.
  */
-int ble_secure_transport_close(uint32_t timeout_ms)
+static int end_link(transport_request_kind_t kind, uint32_t timeout_ms)
 {
     const TickType_t timeout_ticks = pdMS_TO_TICKS(timeout_ms);
     const TickType_t start_ticks = xTaskGetTickCount();
@@ -1113,11 +1122,17 @@ int ble_secure_transport_close(uint32_t timeout_ms)
     }
     if (in_host_task())
     {
-        close_transport();
+        if (kind == TRANSPORT_REQUEST_CLOSE)
+        {
+            close_transport();
+        }
+        else
+        {
+            close_connection();
+        }
         return get_link_up() ? BLE_SECURE_TRANSPORT_BUSY : BLE_SECURE_TRANSPORT_OK;
     }
-    result = submit_request(TRANSPORT_REQUEST_CLOSE, SECURE_CHANNEL_MESSAGE_DAY_END, NULL, 0U,
-                            timeout_ms);
+    result = submit_request(kind, SECURE_CHANNEL_MESSAGE_DAY_END, NULL, 0U, timeout_ms);
     while ((result == BLE_SECURE_TRANSPORT_OK) && get_link_up())
     {
         if ((xTaskGetTickCount() - start_ticks) >= timeout_ticks)
@@ -1130,6 +1145,25 @@ int ble_secure_transport_close(uint32_t timeout_ms)
         }
     }
     return result;
+}
+
+/*
+ * Close the transport for good and wait for the link to go down.
+ * Design Document, Chapter 6, Section 6.1, Requirement 1.7.
+ */
+int ble_secure_transport_close(uint32_t timeout_ms)
+{
+    return end_link(TRANSPORT_REQUEST_CLOSE, timeout_ms);
+}
+
+/*
+ * Terminate the current connection, keep advertising, and wait for the
+ * link to go down. Design Document, Chapter 6, Section 6.1,
+ * Requirements 3.2 and 3.3.
+ */
+int ble_secure_transport_disconnect(uint32_t timeout_ms)
+{
+    return end_link(TRANSPORT_REQUEST_DISCONNECT, timeout_ms);
 }
 
 /*

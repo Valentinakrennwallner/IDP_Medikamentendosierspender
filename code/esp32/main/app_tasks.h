@@ -8,9 +8,10 @@
  * "high" and therefore share one priority.
  * Design Document, Chapter 2, Section 2.3 (Table 2).
  *
- * Only the weight-measurement thread exists so far; the other values are
- * reserved for the threads still to be wired in task 21 (dose evaluation,
- * BLE, heartbeat, logging).
+ * The weight-measurement thread and the BLE application thread (task 18)
+ * exist; the other values are reserved for the threads still to be wired
+ * (dose evaluation and logging in task 21, heartbeat in task 19). The
+ * NimBLE host task itself has the priority fixed by ESP-IDF (21).
  */
 
 #define APP_TASK_PRIORITY_WEIGHT 5U
@@ -21,5 +22,8 @@
 
 /* Stack size of the weight-measurement thread in bytes (ESP-IDF unit). */
 #define APP_TASK_STACK_WEIGHT_BYTES 4096U
+
+/* Stack size of the BLE application thread in bytes (ESP-IDF unit). */
+#define APP_TASK_STACK_BLE_BYTES 4096U
 
 #endif

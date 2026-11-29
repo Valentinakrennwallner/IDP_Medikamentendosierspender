@@ -20,10 +20,25 @@ Build this project with ESP-IDF from this directory.
 5. With a valid calibration and key the weight-measurement thread is
    started. If it cannot be started, the red LED flashes and nothing is
    evaluated.
-6. The BLE secure transport is started with the key (task 18, step A); the
-   local copy of the key is erased afterwards. If it cannot be started, the
-   red LED flashes. The own BLE address is logged for the Raspberry Pi
-   configuration.
+6. The BLE thread (`main/app_ble.c`) and the BLE secure transport are
+   started with the key (task 18); the local copy of the key is erased
+   afterwards. If they cannot be started, the red LED flashes. The own BLE
+   address is logged for the Raspberry Pi configuration.
+7. Start-up connection (`components/startup_session`, Requirements 3.1,
+   3.3): the ESP32 advertises continuously; after 3 windows of 5 s (15 s)
+   without a valid STARTUP message the red LED flashes ("no schedule and
+   time", no evaluation). After each handshake the STARTUP must arrive
+   within 10 s; otherwise, or if it is invalid, FAULT "no time" is reported
+   (only on change) and the connection is ended (the Pi reconnects). The
+   first valid STARTUP sets the clock and keeps the schedule
+   (`app_ble_get_startup_schedule()`, for the filling check in task 21); on
+   a reconnect only the time is taken. Buffered reports are sent after each
+   handshake and before the connection is ended.
+
+The flashing red LED is shared by two indications (`main/app_led.c`):
+sensor fault (weight thread) and "no schedule and time" (BLE thread). It
+flashes while one of them is active and goes off only when both are
+cleared.
 
 ## Day end and deep sleep (task 16)
 
@@ -52,7 +67,7 @@ Priorities in `main/app_tasks.h`: "high" = 5, "medium" = 4, "low" = 2.
 |---|---|---|
 | Weight measurement (`main/weight_task.c`) | 5 | implemented, stack 4096 bytes |
 | Dose evaluation and LED status display | 5 | open (task 21) |
-| Bluetooth communication | 4 | open (task 21) |
+| Bluetooth communication (`main/app_ble.c`) | 4 | implemented (task 18), stack 4096 bytes; the NimBLE host task itself runs with the priority fixed by ESP-IDF (21), see `components/ble/README.md` |
 | Heartbeat | 4 | open (tasks 19, 21) |
 | Logging | 2 | open (task 21) |
 
@@ -109,6 +124,8 @@ the RESULT reports) and the BLE thread that sends the buffered reports
 - `dosing`: schedule table and dose-state evaluation.
 - `day_end`: check of the last intake window and the wait for the reports
   before deep sleep (Requirements 1.6, 1.7).
+- `startup_session`: start-up connection logic (3 x 5 s, STARTUP, FAULT "no
+  time", reconnect), Requirements 3.1 to 3.3.
 - `report_buffer`: ring buffer of RESULT, FAULT and DAY_END reports
   (exactly once, in order, buffered while disconnected).
 - `wall_clock`: ESP32 clock (Unix time from the Raspberry Pi plus esp_timer,

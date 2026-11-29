@@ -7,9 +7,10 @@
  * stays disabled, the red LED flashes and the serial PSK commissioning is
  * started (fail closed, Requirement 4.7).
  *
- * Still open: STARTUP handling and the start-up connection logic (task 18,
- * steps B and C), the filling check and the dose-evaluation thread
- * (task 21), heartbeat and report sending (task 19). Note: the Design
+ * The BLE thread (main/app_ble.c, task 18 steps B and C) waits for the
+ * STARTUP message with schedule and time. Still open: the filling check and
+ * the dose-evaluation thread (task 21), heartbeat and sending reports while
+ * connected (task 19). Note: the Design
  * Document flowchart (Chapter 3) loads the calibration after the BLE
  * connection; here the calibration and the PSK are loaded first and BLE
  * runs in parallel to the measurement (group decision, documented in the
@@ -18,7 +19,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "ble_secure_transport.h"
+#include "app_ble.h"
+#include "app_led.h"
 #include "calibration.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -139,65 +141,6 @@ static bool app_load_psk(uint8_t psk[PERSISTENCE_PSK_SIZE])
 }
 
 /*
- * Authenticated application message (NimBLE host task). Task 18, step A:
- * the STARTUP handling follows in steps B and C, so every application
- * message is rejected, which closes the connection (fail closed). Only the
- * message type is logged, never the content. Design Document, Chapter 6,
- * Section 6.1, Requirements 1.4 and 3.3.
- */
-static int app_ble_on_message(secure_channel_message_type_t message_type,
-                              const uint8_t *plaintext,
-                              size_t plaintext_size,
-                              void *context)
-{
-    (void)plaintext;
-    (void)plaintext_size;
-    (void)context;
-    ESP_LOGW(TAG, "Application message type %d not handled yet: closing",
-             (int)message_type);
-    return -1;
-}
-
-/*
- * Connection event of the BLE transport (NimBLE host task); logged only.
- * Design Document, Chapter 6, Section 6.1, Requirement 3.2.
- */
-static void app_ble_on_event(ble_secure_event_t event, void *context)
-{
-    (void)context;
-    if (event == BLE_SECURE_EVENT_ESTABLISHED)
-    {
-        ESP_LOGI(TAG, "Secure connection to the Raspberry Pi established");
-    }
-    else
-    {
-        ESP_LOGI(TAG, "Secure connection to the Raspberry Pi ended");
-    }
-}
-
-/*
- * Start the BLE secure transport with the loaded key and erase the local
- * copy. If the transport cannot be started, the red LED flashes (no
- * connection, no schedule; Requirement 3.3). Design Document, Chapter 6,
- * Section 6.1, Requirement 3.3, and Section 6.2, Requirements 4.7 and 4.8.
- */
-static void app_start_ble(uint8_t psk[PERSISTENCE_PSK_SIZE])
-{
-    int result = ble_secure_transport_start(psk, app_ble_on_message, app_ble_on_event, NULL);
-
-    mbedtls_platform_zeroize(psk, PERSISTENCE_PSK_SIZE);
-    if (result != 0)
-    {
-        ESP_LOGE(TAG, "BLE secure transport could not be started");
-        (void)led_status_set(LED_STATUS_FAULT_FLASH);
-    }
-    else
-    {
-        ESP_LOGI(TAG, "BLE secure transport started");
-    }
-}
-
-/*
  * ESP-IDF entry point: LED self-test, load the calibration (or run the
  * serial calibration) and the pre-shared key (or run the serial PSK
  * commissioning), then start the weight-measurement thread and the BLE
@@ -226,6 +169,11 @@ void app_main(void)
         ESP_LOGE(TAG, "RGB LED self-test failed: %s", esp_err_to_name(result));
         return;
     }
+    if (!app_led_init())
+    {
+        ESP_LOGE(TAG, "LED lock could not be created");
+        return;
+    }
 
     if (!app_load_calibration(&calibration))
     {
@@ -247,5 +195,9 @@ void app_main(void)
     }
     ESP_LOGI(TAG, "Weight measurement started");
 
-    app_start_ble(psk);
+    if (app_ble_start(psk))
+    {
+        ESP_LOGI(TAG, "BLE started: waiting for schedule and time");
+    }
+    mbedtls_platform_zeroize(psk, sizeof(psk));
 }

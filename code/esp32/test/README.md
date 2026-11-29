@@ -68,6 +68,25 @@ and run by the host CMake project in `../raspberry-pi`
 (`report_buffer_tests`). The spinlock binding (`report_buffer_esp32.c`) is
 tested on the hardware.
 
+`startup_session_test.c` checks the start-up connection logic
+(`components/startup_session`) with an injected millisecond clock and
+STARTUP payloads built with the shared encoder: flashing red after exactly
+15 s without STARTUP (not 1 ms early, only once), the first valid STARTUP
+(time set, schedule copied in entry order, no later timeout), a STARTUP
+after the flashing started (flashing stopped), a missing STARTUP 10 s after
+the handshake (FAULT "no time" and disconnect, not repeated on the next
+connection, cleared once by a valid STARTUP), a disconnect before the
+timeout, invalid payloads (version, length, empty, missing, time before the
+accepted range, 17 intakes, overlapping windows, more than 100 g; only the
+first one reports the FAULT), the reconnect (only the time is taken, the
+schedule is kept even if the new one would not fit the table; unreadable or
+missing STARTUP only disconnects), a monotonic time before the reference
+point, and argument checks (Requirements 1.4, 1.5, 2.11, 3.1 to 3.3). It is
+built and run by the host CMake project in `../raspberry-pi`
+(`startup_session_tests`) together with `components/ble/startup_receiver.c`
+and `components/dosing/dosing.c`. The BLE thread (`main/app_ble.c`) and the
+LED combination (`main/app_led.c`) are tested on the hardware.
+
 `day_end_test.c` checks the day-end logic (`components/day_end`): the
 check of the last intake window against W_after (0 mg after the last dose)
 at the boundaries of `DOSING_TOLERANCE_MILLIGRAMS` (taken at exactly the

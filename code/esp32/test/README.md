@@ -87,6 +87,23 @@ built and run by the host CMake project in `../raspberry-pi`
 and `components/dosing/dosing.c`. The BLE thread (`main/app_ble.c`) and the
 LED combination (`main/app_led.c`) are tested on the hardware.
 
+`dose_monitor_test.c` checks the dose evaluation and intake monitoring
+logic (`components/dose_monitor`) with an injected millisecond clock and
+clock state: waiting for the schedule (an invalid schedule is not taken,
+only once), the filling check (correct at exactly the tolerance; incorrect
+reported once, recheck after 10 s and not 1 ms early, cleared once and the
+table registered), a whole day of results with LED colour and RESULT
+reports only on change (green before the first window without report, not
+yet taken, taken, blue and red as one "wrong amount" report, missed with the
+intake of the previous window, late intake, unscheduled removal with
+`0xFF`), the unexpected increase reported as "wrong amount" for intake 0,
+the day end (taken and missed, nothing afterwards), "no valid time"
+(suspended and flashing once, cleared again), the intake index of a time,
+and missing arguments (Requirements 1.6 to 1.8, 2.9 to 2.13, 3.3). It is
+built and run by the host CMake project in `../raspberry-pi`
+(`dose_monitor_tests`). The thread (`main/dose_task.c`) and the LED owner
+(`main/app_led.c`) are tested on the hardware.
+
 `day_end_test.c` checks the day-end logic (`components/day_end`): the
 check of the last intake window against W_after (0 mg after the last dose)
 at the boundaries of `DOSING_TOLERANCE_MILLIGRAMS` (taken at exactly the

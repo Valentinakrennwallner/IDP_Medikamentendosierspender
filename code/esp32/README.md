@@ -31,20 +31,27 @@ Build this project with ESP-IDF from this directory.
    within 10 s; otherwise, or if it is invalid, FAULT "no time" is reported
    (only on change) and the connection is ended (the Pi reconnects). The
    first valid STARTUP sets the clock and keeps the schedule
-   (`app_ble_get_startup_schedule()`, for the filling check in task 21); on
-   a reconnect only the time is taken. Buffered reports are sent after each
-   handshake and before the connection is ended.
+   (`app_ble_get_startup_schedule()`); on a reconnect only the time is
+   taken. Buffered reports are sent after each handshake and before the
+   connection is ended.
+8. Dose evaluation (`main/dose_task.c`, `components/dose_monitor`, task 21):
+   once the schedule is available, filling check against the day's total
+   (flashing red and FAULT "filling error", recheck every 10 s), then the
+   table of expected weights is registered with the clock and every stable
+   weight is evaluated (LED colour and RESULT report on change), up to the
+   day end. Details in `components/dose_monitor/README.md`.
 
-The flashing red LED is shared by two indications (`main/app_led.c`):
-sensor fault (weight thread) and "no schedule and time" (BLE thread). It
-flashes while one of them is active and goes off only when both are
-cleared.
+The RGB LED is owned by `main/app_led.c` while the threads run: four fault
+indications (sensor fault, no schedule and time, incorrect filling, no
+valid time) flash red and hide the result colour of the dose evaluation
+(off, green, blue, red); when all faults are cleared the last result colour
+is shown again.
 
 ## Day end and deep sleep (task 16)
 
-After the last intake window the weight-measurement thread checks the first
+After the last intake window the dose-evaluation thread checks the first
 stable weight against W_after of that window (`components/day_end`), stops
-its timer and runs `main/day_end_sequence.c`: LED red and held for a missed
+the measurement (`weight_task_stop()`) and runs `main/day_end_sequence.c`: LED red and held for a missed
 dose (otherwise off), RESULT "missed" (only if missed) and DAY_END queued,
 wait at most 5 min for sending, close BLE (`main/app_ble.h`,
 `ble_secure_transport_close()`: no further advertising), all wake-up sources disabled,
@@ -66,7 +73,7 @@ Priorities in `main/app_tasks.h`: "high" = 5, "medium" = 4, "low" = 2.
 | Thread | Priority | State |
 |---|---|---|
 | Weight measurement (`main/weight_task.c`) | 5 | implemented, stack 4096 bytes |
-| Dose evaluation and LED status display | 5 | open (task 21) |
+| Dose evaluation and LED status display (`main/dose_task.c`, `main/app_led.c`) | 5 | implemented (task 21), stack 4096 bytes |
 | Bluetooth communication (`main/app_ble.c`) | 4 | implemented (task 18), stack 4096 bytes; the NimBLE host task itself runs with the priority fixed by ESP-IDF (21), see `components/ble/README.md` |
 | Heartbeat | 4 | open (tasks 19, 21) |
 | Logging | 2 | open (task 21) |
@@ -126,6 +133,8 @@ the RESULT reports) and the BLE thread that sends the buffered reports
   before deep sleep (Requirements 1.6, 1.7).
 - `startup_session`: start-up connection logic (3 x 5 s, STARTUP, FAULT "no
   time", reconnect), Requirements 3.1 to 3.3.
+- `dose_monitor`: filling check, table registration, evaluation with LED
+  colour and RESULT reports on change, day-end trigger (task 21).
 - `report_buffer`: ring buffer of RESULT, FAULT and DAY_END reports
   (exactly once, in order, buffered while disconnected).
 - `wall_clock`: ESP32 clock (Unix time from the Raspberry Pi plus esp_timer,

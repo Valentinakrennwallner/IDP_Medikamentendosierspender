@@ -335,6 +335,28 @@ if(BUILD_TESTING)
     )
     add_test(NAME startup_session_tests COMMAND startup_session_test)
 
+    add_executable(dose_monitor_test
+        ../esp32/test/dose_monitor_test.c
+        ../esp32/components/dose_monitor/dose_monitor.c
+        ../esp32/components/day_end/day_end.c
+        ../esp32/components/dosing/dosing.c
+        ../protocol/src/startup_message.c
+    )
+    target_include_directories(dose_monitor_test PRIVATE
+        ../protocol/include
+        ../esp32/components/dosing
+        ../esp32/components/day_end
+        ../esp32/components/wall_clock
+        ../esp32/components/dose_monitor
+    )
+    target_compile_options(dose_monitor_test PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+    target_link_libraries(dose_monitor_test PRIVATE m)
+    add_test(NAME dose_monitor_tests COMMAND dose_monitor_test)
+
     add_executable(report_buffer_test
         ../esp32/test/report_buffer_test.c
         ../esp32/components/report_buffer/report_buffer.c

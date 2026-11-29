@@ -5,8 +5,8 @@
  * Weight-measurement thread of the ESP32: measures every
  * WEIGHT_TASK_PERIOD_MS, handles sensor faults (flashing red LED, 10 s
  * recheck) and publishes each new stable weight for the dose evaluation.
- * After the last intake window it runs the day-end check and the
- * end-of-day sequence (deep sleep, Requirements 1.6 and 1.7).
+ * The dose-evaluation thread consumes the stable weights and stops the
+ * measurement with weight_task_stop() at the end of the day.
  * Design Document, Chapter 2, Sections 2.1 and 2.3, and Chapter 3.
  */
 
@@ -40,7 +40,7 @@ typedef struct
 esp_err_t weight_task_start(const weight_calibration_t *calibration);
 
 /*
- * Interface for the dose evaluation (still open in task 21): wait at most
+ * Interface for the dose evaluation (main/dose_task.c): wait at most
  * timeout_ms for the newest stable weight and remove it from the mailbox.
  * Returns false on timeout, before weight_task_start() or on a missing
  * argument. During a sensor fault no weight is delivered, and the mailbox
@@ -49,5 +49,13 @@ esp_err_t weight_task_start(const weight_calibration_t *calibration);
  * Chapter 6, Section 6.1, Requirement 2.6.
  */
 bool weight_task_get_stable(weight_task_sample_t *sample, uint32_t timeout_ms);
+
+/*
+ * Stop the measurement before the end-of-day sequence (called by the
+ * dose-evaluation thread): the periodic timer is stopped and deleted and
+ * the mailbox emptied, so no further measurement is performed.
+ * Design Document, Chapter 6, Section 6.1, Requirement 1.7.
+ */
+void weight_task_stop(void);
 
 #endif

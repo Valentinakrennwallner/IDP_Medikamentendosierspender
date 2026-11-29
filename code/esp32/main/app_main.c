@@ -8,9 +8,10 @@
  * started (fail closed, Requirement 4.7).
  *
  * The BLE thread (main/app_ble.c, task 18 steps B and C) waits for the
- * STARTUP message with schedule and time. Still open: the filling check and
- * the dose-evaluation thread (task 21), heartbeat and sending reports while
- * connected (task 19). Note: the Design
+ * STARTUP message with schedule and time; the dose-evaluation thread
+ * (main/dose_task.c, task 21) then runs the filling check and the
+ * evaluation. Still open: heartbeat and sending reports while connected
+ * (task 19). Note: the Design
  * Document flowchart (Chapter 3) loads the calibration after the BLE
  * connection; here the calibration and the PSK are loaded first and BLE
  * runs in parallel to the measurement (group decision, documented in the
@@ -22,6 +23,7 @@
 #include "app_ble.h"
 #include "app_led.h"
 #include "calibration.h"
+#include "dose_task.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
@@ -143,10 +145,10 @@ static bool app_load_psk(uint8_t psk[PERSISTENCE_PSK_SIZE])
 /*
  * ESP-IDF entry point: LED self-test, load the calibration (or run the
  * serial calibration) and the pre-shared key (or run the serial PSK
- * commissioning), then start the weight-measurement thread and the BLE
- * secure transport. Design Document, Chapter 2, Section 2.1 (system
- * start), Chapter 3 (ESP32 flowchart), and Chapter 6, Section 6.2,
- * Requirement 4.7.
+ * commissioning), then start the weight-measurement thread, the
+ * dose-evaluation thread and the BLE thread with the secure transport.
+ * Design Document, Chapter 2, Sections 2.1 (system start) and 2.3,
+ * Chapter 3 (ESP32 flowchart), and Chapter 6, Section 6.2, Requirement 4.7.
  */
 void app_main(void)
 {
@@ -194,6 +196,17 @@ void app_main(void)
         return;
     }
     ESP_LOGI(TAG, "Weight measurement started");
+
+    result = dose_task_start(app_ble_get_startup_schedule);
+    if (result != ESP_OK)
+    {
+        /* No evaluation: flash red (fail closed). */
+        ESP_LOGE(TAG, "Dose evaluation could not be started: %s", esp_err_to_name(result));
+        mbedtls_platform_zeroize(psk, sizeof(psk));
+        (void)led_status_set(LED_STATUS_FAULT_FLASH);
+        return;
+    }
+    ESP_LOGI(TAG, "Dose evaluation started");
 
     if (app_ble_start(psk))
     {

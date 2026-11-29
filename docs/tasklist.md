@@ -50,7 +50,7 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 | 18 | Start-up connection | ESP32 | done (Valentina) - hardware-tested without Pi, end-to-end test pending (task 27) |
 | 19 | Heartbeat and reconnect task | ESP32 | partial |
 | 20 | ESP32 clock | ESP32 | done (Valentina) |
-| 21 | FreeRTOS tasks and app_main | ESP32 | in progress (Valentina) - weight task part |
+| 21 | FreeRTOS tasks and app_main | ESP32 | done (Valentina) - open issue: sensor fault on coin removal (task 10) |
 | 22 | Config loader | Pi | partial |
 | 23 | Schedule build | Pi | partial |
 | 24 | Reminders | Pi | partial |
@@ -63,7 +63,7 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 | 31 | Hardware test plan | verification | open |
 | 32 | Crypto review package | verification | open |
 
-Summary: 12 done, 10 partial, 2 in progress, 8 open.
+Summary: 13 done, 10 partial, 1 in progress, 8 open.
 
 Suggested order: finish the dosing logic (1, 12–14), then the ESP32 sensor
 path (8–11), then wire both applications (20, 21 and 22–27), then verification.
@@ -176,6 +176,7 @@ Measurement with retries. "Add weight_measure(): on a faulty result, poll twice 
 
 - Done: `weight_measure()` in `code/esp32/components/weight`, tests in `code/esp32/test/weight_test.c`.
 - Follow-up: the application must call `weight_measure()` instead of `weight_read()` (tasks 11 and 21).
+- Open issue (found in the task 21 hardware test, 2026-11-29): removing a 1-cent coin (2.3 g) caused "Sensor fault" in 4 of 4 cases, also inside an intake window; placing a coin never did. Analysis: `weight_read()` checks every single raw HX711 sample against the range -5 g / 100 g (Requirement 2.3, also inside a window) and, only outside a window, against a change above 5 g from the last plausible raw sample (Requirement 2.4); `weight_measure()` repeats a faulty read twice immediately (Requirement 2.5), so all three samples lie within about 0.3 s; `sensor_fault_update()` enters the fault on the first such result. Gripping the coin presses on or lifts the light container for 1-2 s (outliers of 11-35 g were already seen during the calibration), so three consecutive samples fall outside the range. Placing a coin causes no such force. The stability window comes after these checks and does not help. Planned fix (own branch after task 21, to be agreed with Johannes): first a temporary diagnostic log of the reason (below -5 g, above 100 g, change above 5 g, timeout, limit value; no weights), then apply the range and 5 g checks to the stable weight instead of single raw samples (raw samples keep the timeout and limit-value checks with retries; interpretation of "measurement" in Requirements 2.3 and 2.4 to be documented), plus "no stable weight for 60 s = sensor fault". Alternatives considered: spreading the two retries over time (e.g. 2 s apart), relaxing the limits (rejected, contradicts Requirement 2.3).
 
 ### 11. Sensor-fault state — done (Johannes)
 Prompt (original, unchanged):
@@ -186,6 +187,7 @@ Sensor-fault state. "Add a small state machine for sensor-fault handling (2.6, 2
 
 - Done: `code/esp32/components/sensor_fault` (state machine with injected millisecond clock), tests in `code/esp32/test/sensor_fault_test.c`.
 - Follow-up: the LED call (`LED_STATUS_FAULT_FLASH`), the FAULT report to the Raspberry Pi and the measurement task are wired in task 21; the FAULT report also needs task 15.
+- Open issue: sensor fault on every coin removal, see task 10 (fix planned on its own branch after task 21).
 
 ### 12. Filling check — partial
 Prompt (original, unchanged):
@@ -195,8 +197,11 @@ Filling check. "Add weight_check_filling() (2.9, 2.10): compare the measured wei
 ```
 
 - Note: the comparison exists as `dosing_filling_is_correct()` with the agreed
-  tolerance of 50 mg (task 1). Missing: red flashing, reporting and the 10 s
-  recheck.
+  tolerance of 50 mg (task 1).
+- Implemented in task 21 (`components/dose_monitor`, `main/dose_task.c`):
+  flashing red, FAULT "filling error" on change, recheck every 10 s, strictly
+  against the day's total (restart during the day is a documented system
+  limit). Hardware test pending.
 
 ### 13. Expected-weight table — partial
 Prompt (original, unchanged):
@@ -207,6 +212,8 @@ Expected-weight table. "Add table_create() (2.11): from the received schedule bu
 
 - Note: implemented as `dosing_table_create()` with tests for adjacent windows and
   midnight. Check against the Design Document and close, or rename to `table_create()`.
+- Task 21: the table is built from the STARTUP schedule and registered with the
+  clock after the filling check.
 
 ### 14. Dose evaluation — partial
 Prompt (original, unchanged):
@@ -218,6 +225,9 @@ Dose evaluation. "Add pure dose_evaluate() (2.12, 2.13, 1.8) returning status an
 - Note: implemented as `dosing_evaluate()` with tests. The blue rule uses a fixed
   `DOSING_MIN_TABLET_WEIGHT_MILLIGRAMS` (100 mg) instead of the real tablet weight
   from the startup message.
+- Task 21: called for every stable weight by the dose-evaluation thread; LED
+  colour and RESULT reports on change (mapping in
+  `code/esp32/components/dose_monitor/README.md`).
 
 ### 15. Result reporting and buffering — done (Valentina)
 Prompt (original, unchanged):
@@ -291,7 +301,7 @@ ESP32 clock. Add a time source set from the received Unix time plus esp_timer. P
 - Hardware test: together with task 18, which sets the time from the STARTUP message (`wall_clock_service_set_unix_time()`); until then nothing sets the time on the hardware.
 - Follow-up: the table of expected weights is registered after the filling check in task 21 (`wall_clock_service_set_table()`). Until then no intake window is active.
 
-### 21. FreeRTOS tasks and app_main — in progress (Valentina) - weight task part
+### 21. FreeRTOS tasks and app_main — done (Valentina) - open issue: sensor fault on coin removal (task 10)
 Prompt (original, unchanged):
 
 ```text
@@ -301,6 +311,9 @@ ESP32 Create the FreeRTOS tasks and priorities from Design Document Table 2.3 (w
 - Weight task part (Valentina): `app_main()` runs the LED self-test, loads the calibration from NVS and otherwise runs `weight_calibrate()` without evaluation (restart after success, flashing red and a new dialog after a cancellation or error); weight-measurement thread every 1 s (priority 5, 4096 bytes) with stability window, sensor-fault state and `LED_STATUS_FAULT_FLASH` (`code/esp32/main/weight_task.c`, logic in `components/weight_monitor`, tests in `code/esp32/test/weight_monitor_test.c`); stable weights for the dose evaluation through `weight_task_get_stable()`.
 - Hardware test of the weight task part passed (2026-11-23): start with the calibration from NVS without dialog, weight task running; weight jump above 5 g -> red LED flashes, off again after the recheck; HX711 DT disconnected -> red LED flashes continuously, reconnected -> LED off. Task 21 stays in progress (BLE, clock, buffer and dose evaluation open).
 - Still open: BLE connection and schedule/time reception, ESP32 clock and intake window (task 20; until then every change above 5 g counts as a sensor fault), FAULT report to the Raspberry Pi (task 15), result buffer, dose-evaluation thread (`dosing_evaluate()`), heartbeat and logging threads.
+- Dose-evaluation part (Valentina): `code/esp32/components/dose_monitor` (pure logic, tests in `code/esp32/test/dose_monitor_test.c`) and the dose-evaluation thread `main/dose_task.c` (priority 5, stack 4096 bytes, schedule source passed at start, in production `app_ble_get_startup_schedule()`): filling check (flashing red, FAULT "filling error" on change, recheck every 10 s), table registered with the clock, evaluation of every stable weight with LED colour and RESULT reports on change, day-end trigger moved from the weight thread (`weight_task_stop()`); `main/app_led.c` is the single LED owner (four fault indications over the result colour). Group decisions: strict filling check (restart during the day = system limit), "not yet taken" reported, "taken" before the first window not reported, unexpected increase reported as "wrong amount" for intake 0 (transition, own status to be agreed), suspend and flash on "no valid time", results not logged (also the day-end log made neutral). - Hardware test of the dose-evaluation part passed (2026-11-29, temporary test block in `app_main.c` with clock and schedule set without Pi, removed afterwards): scenario 1 - incorrect filling detected (flashing red), after correction table registered and green, 07:00 off, removal green, about 70 mg extra blue, larger deviation red without a new report, back green, coin back off; scenario 2 - 07:58 off, 08:00 red (missed), late removal green, unscheduled removal red, put back green; scenario 3 - day end at 11:00 through the dose-evaluation thread ("Day end: last intake window checked"), 300 s wait, "5 report(s) not sent", deep sleep. Logs neutral (no weights, results or schedule times).
+- Known open issue from this test: every coin removal causes a 10 s sensor fault (flashing red, FAULT report), also inside an intake window; analysis and planned fix under task 10 (own branch).
+- Not part of this task: logging thread (Table 2, low; still open), heartbeat (task 19).
 
 ### 22. Config loader — partial
 Prompt (original, unchanged):

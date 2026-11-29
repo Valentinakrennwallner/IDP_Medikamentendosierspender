@@ -18,12 +18,13 @@ Requirements 1.6, 1.7 and 3.5).
     (rounded, -5 g to 100 g, non-finite values rejected).
   - `day_end_flush_status()`: wait for the buffered reports, at most
     `DAY_END_FLUSH_TIMEOUT_MS` (5 min).
-- The ESP32 sequence is in `main/day_end_sequence.c`, the trigger in
-  `main/weight_task.c`.
+- The ESP32 sequence is in `main/day_end_sequence.c`; the trigger is in the
+  dose-evaluation thread (`main/dose_task.c` with `components/dose_monitor`,
+  task 21).
 
 ## Sequence
 
-1. **Trigger:** the weight-measurement thread checks, for each stable
+1. **Trigger:** the dose-evaluation thread checks, for each stable
    weight, whether the clock reports `WALL_CLOCK_ROW_DAY_ENDED` (last intake
    window over, or a later local day). The **first stable weight after the
    day end** is used for the check. Its stability window (5 measurements
@@ -33,9 +34,9 @@ Requirements 1.6, 1.7 and 3.5).
    weight, so the day end waits in the 10 s recheck (Requirement 2.7) until
    valid values return. No result is invented. The FAULT report has already
    been queued, and the Raspberry Pi keeps monitoring the heartbeat.
-3. The thread stops its measurement timer (`esp_timer_stop()` /
-   `esp_timer_delete()`) and empties the stable-weight mailbox: no more
-   measurements (Requirement 1.7).
+3. The dose-evaluation thread stops the measurement with
+   `weight_task_stop()` (periodic timer stopped and deleted, stable-weight
+   mailbox emptied): no more measurements (Requirement 1.7).
 4. **LED:** `led_status_prepare_for_deep_sleep()`: red and held during deep
    sleep for a missed dose, otherwise off (Requirement 1.6).
 5. **Reports:** for a missed dose RESULT `REPORT_STATUS_MISSED` with the
@@ -56,8 +57,10 @@ start-up, Requirement 3.3; filling error, Requirement 2.10) the clock never
 reports the day end: the ESP32 stays awake with the flashing red LED and
 keeps trying to connect.
 
-Only "Day end: last dose taken / missed", the number of unsent reports and
-"Entering deep sleep" are logged, never a weight or a time (Requirement 4.4).
+Only "Day end: last intake window checked", the number of unsent reports
+and "Entering deep sleep" are logged. Whether the dose was taken or missed
+is health data and is not logged (task 21), nor a weight or a time
+(Requirement 4.4).
 
 ## Deliberate decision: unsent reports are lost in deep sleep
 
@@ -79,6 +82,5 @@ deep-sleep wake-up. The group decided against saving the reports in NVS:
 - The Design Document does not give a time limit for reporting the end of
   the day. The 5 min wait and the loss of unsent reports are group
   decisions (see above).
-- The trigger runs in the weight-measurement thread, because the
-  dose-evaluation thread does not exist yet (task 21). It can move there in
-  task 21.
+- The trigger ran in the weight-measurement thread until task 21 and now
+  runs in the dose-evaluation thread.

@@ -1,6 +1,7 @@
 /*
- * End-of-day sequence of the ESP32 (task 16), run by the weight-measurement
- * thread after it has stopped its measurement timer:
+ * End-of-day sequence of the ESP32 (task 16), run by the dose-evaluation
+ * thread (task 21) after it has stopped the measurement with
+ * weight_task_stop():
  *
  * 1. LED: red and held during deep sleep for a missed dose, otherwise off
  *    (led_status_prepare_for_deep_sleep(), Requirements 1.6 and 1.7).
@@ -15,8 +16,9 @@
  * 5. Disable every wake-up source and enter deep sleep: only the reset
  *    button (EN) starts the ESP32 again (Requirement 1.7).
  *
- * Only whether the dose was taken or missed is logged, never a weight or a
- * time (Design Document, Chapter 6, Section 6.2, Requirement 4.4).
+ * The result of the check (taken or missed) is health data and is not
+ * logged, nor a weight or a time (Design Document, Chapter 6, Section 6.2,
+ * Requirement 4.4).
  */
 #include "day_end_sequence.h"
 
@@ -140,7 +142,7 @@ void day_end_sequence_run(const day_end_outcome_t *outcome)
 
     if (outcome == NULL)
     {
-        ESP_LOGE(DAY_END_LOG_TAG, "Day end without result: showing a missed dose");
+        ESP_LOGE(DAY_END_LOG_TAG, "Day end without result: red LED held (fail closed)");
         day_end_set_led(true);
         if (!report_buffer_service_push_day_end())
         {
@@ -149,14 +151,7 @@ void day_end_sequence_run(const day_end_outcome_t *outcome)
     }
     else
     {
-        if (outcome->missed_dose)
-        {
-            ESP_LOGW(DAY_END_LOG_TAG, "Day end: last dose missed");
-        }
-        else
-        {
-            ESP_LOGI(DAY_END_LOG_TAG, "Day end: last dose taken");
-        }
+        ESP_LOGI(DAY_END_LOG_TAG, "Day end: last intake window checked");
         day_end_set_led(outcome->missed_dose);
         day_end_queue_reports(outcome);
     }

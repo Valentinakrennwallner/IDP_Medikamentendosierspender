@@ -29,6 +29,7 @@ and 3.3).
 | `wall_clock_service_set_table()` | dose evaluation after the filling check (task 21) |
 | `wall_clock_service_now()` | dose evaluation, day end (tasks 16, 21) |
 | `wall_clock_service_current_row()` | dose evaluation, day end (tasks 16, 21) |
+| `wall_clock_service_get_table()` | day-end check (copy of the table under the spinlock, task 16) |
 | `wall_clock_service_intake_window_active()` | weight-measurement thread (5 g check, Requirement 2.4) |
 
 Only "Time set" or "Received time rejected" is logged, never the time

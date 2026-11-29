@@ -68,6 +68,20 @@ and run by the host CMake project in `../raspberry-pi`
 (`report_buffer_tests`). The spinlock binding (`report_buffer_esp32.c`) is
 tested on the hardware.
 
+`day_end_test.c` checks the day-end logic (`components/day_end`): the
+check of the last intake window against W_after (0 mg after the last dose)
+at the boundaries of `DOSING_TOLERANCE_MILLIGRAMS` (taken at exactly the
+tolerance, missed 1 mg outside, above and below), the intake index of the
+last intake (three intakes, one intake, 16 back-to-back intakes), an invalid
+or damaged table (no result, outcome unchanged), the conversion of the
+stable weight to milligrams (rounding, -5 g / 100 g limits, NaN and
+infinity), and the wait for the reports before deep sleep (done when
+nothing is pending, 5 min timeout not 1 ms early, a monotonic time before
+the start ends the wait) (Requirements 1.6, 1.7, 3.5). It is built and run
+by the host CMake project in `../raspberry-pi` (`day_end_tests`). The
+sequence (`main/day_end_sequence.c`), the trigger in `main/weight_task.c`
+and the deep sleep are tested on the hardware.
+
 `persistence_test.c` checks the calibration storage (`components/persistence`)
 against an in-memory NVS (`mocks/nvs.h`, `mocks/nvs_flash.h`,
 `mocks/esp_err.h`) in which every call can be made to fail: save and load of

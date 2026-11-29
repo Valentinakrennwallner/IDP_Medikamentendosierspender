@@ -45,7 +45,7 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 | 13 | Expected-weight table | ESP32 | partial |
 | 14 | Dose evaluation | ESP32 | partial |
 | 15 | Result reporting and buffering | ESP32 | done (Valentina) |
-| 16 | Day end and deep sleep | ESP32 | open |
+| 16 | Day end and deep sleep | ESP32 | in progress (Valentina) |
 | 17 | PSK commissioning | ESP32 | done (Valentina) |
 | 18 | Start-up connection | ESP32 | partial |
 | 19 | Heartbeat and reconnect task | ESP32 | partial |
@@ -63,7 +63,7 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 | 31 | Hardware test plan | verification | open |
 | 32 | Crypto review package | verification | open |
 
-Summary: 11 done, 11 partial, 1 in progress, 9 open.
+Summary: 11 done, 11 partial, 2 in progress, 8 open.
 
 Suggested order: finish the dosing logic (1, 12–14), then the ESP32 sensor
 path (8–11), then wire both applications (20, 21 and 22–27), then verification.
@@ -221,15 +221,17 @@ Result reporting and buffering. "Add a fixed-size ring buffer of results (3.2). 
 - Known limitation: the Raspberry Pi does not acknowledge reports, so a report lost on the air when the connection breaks is not resent (see the component README).
 - Follow-up: the BLE transport provides the send function and calls `report_buffer_service_flush()` after every (re)connect (tasks 18, 19); the dose evaluation queues the RESULT reports (task 21).
 
-### 16. Day end and deep sleep — open
+### 16. Day end and deep sleep — in progress (Valentina)
 Prompt (original, unchanged):
 
 ```text
 Day end and deep sleep. "Add the end-of-day sequence (1.6, 1.7): last-row check, red LED plus hold on a missed dose (led_status_prepare_for_deep_sleep), report missed dose and end of day, close BLE, esp_deep_sleep_start(). Wake only on the EN reset."
 ```
 
-- Note: the results `DOSING_RESULT_DAY_ENDED_OK` and `DOSING_RESULT_DAY_ENDED_MISSED` exist.
-- Follow-up from task 15: the report buffer is RAM only and is lost in deep sleep. If there is no connection at the end of the day, the buffered reports (including the missed dose and DAY_END) must be sent before deep sleep, e.g. by waiting for the reconnect.
+- Implemented: `code/esp32/components/day_end` (check of the last intake window against W_after with `DOSING_TOLERANCE_MILLIGRAMS` via `dosing_evaluate()`, intake index of the last intake, 5 min wait `DAY_END_FLUSH_TIMEOUT_MS` for the reports), sequence `main/day_end_sequence.c` (LED red and held or off, RESULT missed and DAY_END queued, wait for sending, `app_ble_close()`, all wake-up sources disabled, `esp_deep_sleep_start()`, wake only on EN), trigger in the weight thread with the first stable weight after the day end (waits during a sensor fault), timer stopped before the sequence, `wall_clock_service_get_table()`, BLE interface `main/app_ble.h` with stub `main/app_ble_stub.c`. Tests in `code/esp32/test/day_end_test.c`.
+- Group decisions: 5 min wait; unsent reports are lost in deep sleep (no NVS; red LED shows the missed dose locally, the Raspberry Pi alerts after 2 min without DAY_END, Requirement 3.5); no evaluation during a sensor fault, the day end waits for valid values.
+- Hardware test: open (temporary test block in `app_main.c`, not committed).
+- Follow-up: tasks 18/19 replace `app_ble_stub.c` (connection state, close the connection and stop the heartbeat) and send the reports; in task 21 the day-end check can move into the dose-evaluation thread.
 
 ### 17. PSK commissioning — done (Valentina)
 Prompt (original, unchanged):

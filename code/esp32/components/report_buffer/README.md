@@ -62,7 +62,7 @@ reports wait while connected.
 |---|---|
 | weight-measurement thread | FAULT sensor fault, active / cleared (implemented) |
 | dose evaluation (task 21) | RESULT, FAULT filling error / no time |
-| day end (task 16) | RESULT missed (last window), DAY_END |
+| day end (task 16) | RESULT missed (last window), DAY_END (implemented) |
 
 Only "buffer full: oldest report dropped" and "invalid report not queued"
 are logged, never the content of a report (Requirement 4.4).
@@ -77,6 +77,10 @@ are logged, never the content of a report (Requirement 4.4).
 - **Overflow drops the oldest reports.** This only happens after a long
   time without connection and many events (127 reports). A dropped report
   is not recovered.
-- **RAM only:** the buffer is lost on a reset and in deep sleep. If there is
-  no connection at the end of the day, buffered reports and the DAY_END
-  would be lost before deep sleep (follow-up, task 16).
+- **RAM only (deliberate decision):** the buffer is lost on a reset and in
+  deep sleep; it is not saved in NVS. At the end of the day the ESP32 waits
+  at most 5 min (`DAY_END_FLUSH_TIMEOUT_MS`, `components/day_end`) until
+  every report is sent. Reports still unsent then (e.g. the missed dose and
+  DAY_END without a connection) are lost. The red LED still shows a missed
+  dose locally during deep sleep, and without DAY_END the Raspberry Pi
+  alerts after 2 min (Requirement 3.5). See `components/day_end/README.md`.

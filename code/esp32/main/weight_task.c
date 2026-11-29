@@ -18,6 +18,15 @@
  * buffer (components/report_buffer, task 15); the BLE thread sends them
  * (tasks 18 and 19).
  *
+ * Day end (task 16): the first stable weight measured once the clock reports
+ * the end of the last intake window is checked against W_after of that
+ * window (components/day_end); then the thread stops its timer and runs the
+ * end-of-day sequence (main/day_end_sequence.c), which ends in deep sleep.
+ * During a sensor fault no stable weight exists, so the day end waits in the
+ * 10 s recheck until valid values return. The check runs here because the
+ * dose-evaluation thread does not exist yet; in task 21 the call can move
+ * into the dose-evaluation thread.
+ *
  * Still open in task 21: dose evaluation (dosing_evaluate() as consumer of
  * weight_task_get_stable(); it also registers the table with the clock and
  * queues the RESULT reports).
@@ -30,6 +39,8 @@
 #include <stddef.h>
 
 #include "app_tasks.h"
+#include "day_end.h"
+#include "day_end_sequence.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -47,6 +58,10 @@ static weight_monitor_t task_monitor;
 static QueueHandle_t stable_weight_mailbox = NULL;
 static TaskHandle_t weight_task_handle = NULL;
 static esp_timer_handle_t period_timer = NULL;
+/* Copy of the registered table for the day-end check (too large for the stack). */
+static dosing_table_t day_end_table;
+/* The failed day-end check is logged only once, not every cycle. */
+static bool day_end_error_logged = false;
 
 /*
  * Whether an intake window is active, for the 5 g change check of
@@ -135,12 +150,79 @@ static void weight_task_timer_callback(void *argument)
 }
 
 /*
+ * Stop the periodic measurement timer before the end-of-day sequence and
+ * empty the stable-weight mailbox: no measurements are performed any more
+ * (Requirement 1.7). A failure is logged; the sequence ends in deep sleep
+ * anyway. Design Document, Chapter 2, Section 2.2 (esp_timer), and
+ * Chapter 6, Section 6.1, Requirement 1.7.
+ */
+static void weight_task_stop_measurement(void)
+{
+    esp_err_t result = esp_timer_stop(period_timer);
+
+    if (result == ESP_OK)
+    {
+        result = esp_timer_delete(period_timer);
+    }
+    if (result == ESP_OK)
+    {
+        period_timer = NULL;
+    }
+    else
+    {
+        ESP_LOGE(WEIGHT_TASK_LOG_TAG, "Measurement timer could not be stopped: %s",
+                 esp_err_to_name(result));
+    }
+    (void)xQueueReset(stable_weight_mailbox);
+}
+
+/*
+ * Day end: if the clock reports that the last intake window has ended,
+ * check the stable weight against W_after of that window, stop measuring
+ * and run the end-of-day sequence, which does not return (deep sleep).
+ * Returns false if the day has not ended. If the check cannot be made
+ * (no table copy, implausible weight, invalid table), an error is logged
+ * once and true is returned without a result: the thread keeps measuring
+ * and no evaluation is invented. This call may move into the
+ * dose-evaluation thread in task 21.
+ * Design Document, Chapter 3 (ESP32 flowchart), and Chapter 6, Section 6.1,
+ * Requirements 1.6 and 1.7.
+ */
+static bool weight_task_handle_day_end(float stable_weight_grams)
+{
+    dosing_row_t row;
+    day_end_outcome_t outcome;
+    int32_t weight_milligrams = 0;
+
+    if (wall_clock_service_current_row(&row) != WALL_CLOCK_ROW_DAY_ENDED)
+    {
+        return false;
+    }
+    if ((!wall_clock_service_get_table(&day_end_table)) ||
+        (!day_end_grams_to_milligrams(stable_weight_grams, &weight_milligrams)) ||
+        (!day_end_evaluate(&day_end_table, weight_milligrams, &outcome)))
+    {
+        if (!day_end_error_logged)
+        {
+            ESP_LOGE(WEIGHT_TASK_LOG_TAG, "Day-end check not possible: still measuring");
+            day_end_error_logged = true;
+        }
+        return true;
+    }
+
+    weight_task_stop_measurement();
+    day_end_sequence_run(&outcome);
+    return true;
+}
+
+/*
  * One measurement cycle: measure if due (every period, every 10 s during a
  * sensor fault), update the fault state and the stability window, set the
  * LED, report a new fault and publish a new stable weight. When a fault
  * starts the mailbox is emptied so no weight from before the fault is used.
- * Design Document, Chapter 3 (ESP32 flowchart), and Chapter 6, Section 6.1,
- * Requirements 2.4 to 2.7.
+ * After the day end the stable weight goes to the day-end check instead of
+ * the mailbox. Design Document, Chapter 3 (ESP32 flowchart), and Chapter 6,
+ * Section 6.1, Requirements 1.6, 1.7 and 2.4 to 2.7.
  */
 static void weight_task_cycle(uint64_t now_ms)
 {
@@ -175,7 +257,8 @@ static void weight_task_cycle(uint64_t now_ms)
     }
     weight_task_apply_led(output.led_request);
 
-    if (output.stable_weight_available)
+    if (output.stable_weight_available &&
+        (!weight_task_handle_day_end(output.stable_weight_grams)))
     {
         sample.weight_grams = output.stable_weight_grams;
         sample.measured_at_ms = now_ms;

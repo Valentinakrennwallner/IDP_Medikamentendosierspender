@@ -16,6 +16,19 @@ Build this project with ESP-IDF from this directory.
 4. With a valid calibration the weight-measurement thread is started. If it
    cannot be started, the red LED flashes and nothing is evaluated.
 
+## Day end and deep sleep (task 16)
+
+After the last intake window the weight-measurement thread checks the first
+stable weight against W_after of that window (`components/day_end`), stops
+its timer and runs `main/day_end_sequence.c`: LED red and held for a missed
+dose (otherwise off), RESULT "missed" (only if missed) and DAY_END queued,
+wait at most 5 min for sending, close BLE (`main/app_ble.h`, stub
+`main/app_ble_stub.c` until tasks 18 and 19), all wake-up sources disabled,
+`esp_deep_sleep_start()`. Only the reset button (EN) starts the ESP32 again
+(Requirements 1.6, 1.7). Reports not sent within 5 min are lost (deliberate
+decision, see `components/day_end/README.md`). Without a valid time or
+table the day end is never reached.
+
 Deviation from the flowchart (Design Document, Chapter 3): the calibration is
 loaded before the BLE connection, because BLE is not wired into `app_main`
 yet. The order is revisited when BLE is added (task 21).
@@ -83,6 +96,8 @@ the RESULT reports) and the BLE thread that sends the buffered reports
 - `serial_line`: line input and console UART for the serial commissioning
   dialogs.
 - `dosing`: schedule table and dose-state evaluation.
+- `day_end`: check of the last intake window and the wait for the reports
+  before deep sleep (Requirements 1.6, 1.7).
 - `report_buffer`: ring buffer of RESULT, FAULT and DAY_END reports
   (exactly once, in order, buffered while disconnected).
 - `wall_clock`: ESP32 clock (Unix time from the Raspberry Pi plus esp_timer,

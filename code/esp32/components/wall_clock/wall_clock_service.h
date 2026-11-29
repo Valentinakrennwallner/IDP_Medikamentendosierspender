@@ -49,6 +49,15 @@ bool wall_clock_service_set_table(const dosing_table_t *table);
 wall_clock_row_status_t wall_clock_service_current_row(dosing_row_t *row);
 
 /*
+ * Copy the registered table of expected weights to *table under the
+ * spinlock (for the day-end check, which needs W_after of the last window
+ * and the number of intakes). Returns false and leaves *table unchanged if
+ * no table is registered or on a missing argument. Design Document,
+ * Chapter 6, Section 6.1, Requirements 1.6 and 2.11.
+ */
+bool wall_clock_service_get_table(dosing_table_t *table);
+
+/*
  * True only if a valid time lies in an intake window of the registered
  * table; false without time, without table or after the day end (fail
  * closed). Design Document, Chapter 6, Section 6.1, Requirements 2.4,

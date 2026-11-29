@@ -146,6 +146,28 @@ wall_clock_row_status_t wall_clock_service_current_row(dosing_row_t *row)
 }
 
 /*
+ * Copy the registered table under the spinlock; false if none is
+ * registered. Design Document, Chapter 6, Section 6.1, Requirements 1.6
+ * and 2.11.
+ */
+bool wall_clock_service_get_table(dosing_table_t *table)
+{
+    bool copied = false;
+
+    if (table != NULL)
+    {
+        portENTER_CRITICAL(&wall_clock_lock);
+        if (service_table != NULL)
+        {
+            *table = *service_table;
+            copied = true;
+        }
+        portEXIT_CRITICAL(&wall_clock_lock);
+    }
+    return copied;
+}
+
+/*
  * True only if a valid time lies in an intake window of the registered
  * table (fail closed). Design Document, Chapter 6, Section 6.1,
  * Requirements 2.4, 2.11 and 3.3.

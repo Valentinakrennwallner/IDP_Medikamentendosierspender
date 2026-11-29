@@ -5,6 +5,8 @@
  * Weight-measurement thread of the ESP32: measures every
  * WEIGHT_TASK_PERIOD_MS, handles sensor faults (flashing red LED, 10 s
  * recheck) and publishes each new stable weight for the dose evaluation.
+ * After the last intake window it runs the day-end check and the
+ * end-of-day sequence (deep sleep, Requirements 1.6 and 1.7).
  * Design Document, Chapter 2, Sections 2.1 and 2.3, and Chapter 3.
  */
 

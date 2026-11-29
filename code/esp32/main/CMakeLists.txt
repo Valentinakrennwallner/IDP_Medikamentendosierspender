@@ -1,5 +1,5 @@
-idf_component_register(SRCS "app_main.c" "weight_task.c"
+idf_component_register(SRCS "app_main.c" "weight_task.c" "day_end_sequence.c" "app_ble_stub.c"
                        INCLUDE_DIRS "."
                        REQUIRES ble led weight weight_monitor persistence calibration wall_clock
-                                report_buffer
-                                esp_timer freertos)
+                                report_buffer day_end
+                                esp_timer esp_hw_support freertos)

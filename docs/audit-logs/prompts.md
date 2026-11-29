@@ -50,3 +50,4 @@ The LLM prompts below were used with auto-selected Github Copilot standard model
 - Mark task 15 as done in tasklist; hardware test follows with tasks 18/19 (BLE) (Claude Code, Claude Opus 5.5)
 - Add ESP32 PSK commissioning (task 17): PSK save/load in persistence (versioned NVS blob, weak keys rejected, fail-closed loader), masked serial dialog entered twice, mbedtls_platform_zeroize for key copies, shared serial_line from the calibration dialog, with host tests (Claude Code, Claude Opus 5.5)
 - Mark task 17 as done in tasklist after the hardware test (Claude Code, Claude Opus 5.5)
+- Add ESP32 day end and deep sleep (task 16): day_end component (last-window check, 5 min report wait), end-of-day sequence with red LED hold, missed/DAY_END reports, BLE close stub and deep sleep until EN, trigger in the weight thread, with host tests (Claude Code, Claude Opus 5.5)

@@ -295,6 +295,25 @@ if(BUILD_TESTING)
     )
     add_test(NAME wall_clock_tests COMMAND wall_clock_test)
 
+    add_executable(day_end_test
+        ../esp32/test/day_end_test.c
+        ../esp32/components/day_end/day_end.c
+        ../esp32/components/dosing/dosing.c
+        ../protocol/src/startup_message.c
+    )
+    target_include_directories(day_end_test PRIVATE
+        ../protocol/include
+        ../esp32/components/dosing
+        ../esp32/components/day_end
+    )
+    target_compile_options(day_end_test PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+    target_link_libraries(day_end_test PRIVATE m)
+    add_test(NAME day_end_tests COMMAND day_end_test)
+
     add_executable(report_buffer_test
         ../esp32/test/report_buffer_test.c
         ../esp32/components/report_buffer/report_buffer.c

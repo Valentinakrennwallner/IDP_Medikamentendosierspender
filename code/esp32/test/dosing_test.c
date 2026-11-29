@@ -109,10 +109,20 @@ static int test_inside_intake_window(void)
     /* Taken: W ~ W_after, LED green. */
     failures += expect_result(&table, HOURS(7) + MINUTES(30), 300, DOSING_RESULT_TAKEN);
     failures += expect_result(&table, HOURS(7) + MINUTES(30), 285, DOSING_RESULT_TAKEN);
-    /* Deviation smaller than one tablet: blue. */
-    failures += expect_result(&table, HOURS(7) + MINUTES(30), 350,
+    /* Tolerance boundary: exactly the tolerance is taken, 1 mg more is not. */
+    failures += expect_result(&table, HOURS(7) + MINUTES(30), 300 - DOSING_TOLERANCE_MILLIGRAMS,
+                              DOSING_RESULT_TAKEN);
+    failures += expect_result(&table, HOURS(7) + MINUTES(30),
+                              300 - DOSING_TOLERANCE_MILLIGRAMS - 1,
                               DOSING_RESULT_WRONG_AMOUNT_SMALL);
-    failures += expect_result(&table, HOURS(7) + MINUTES(30), 250,
+    /*
+     * Deviation smaller than one tablet: blue. With 100 mg per dose and a
+     * 50 mg tolerance every weight between W_after and W_before lies within
+     * the tolerance of one of them, so blue only occurs below W_after.
+     */
+    failures += expect_result(&table, HOURS(7) + MINUTES(30), 240,
+                              DOSING_RESULT_WRONG_AMOUNT_SMALL);
+    failures += expect_result(&table, HOURS(12) + MINUTES(10), 30,
                               DOSING_RESULT_WRONG_AMOUNT_SMALL);
     /* Deviation of one tablet or more: red (overdose). */
     failures += expect_result(&table, HOURS(7) + MINUTES(30), 200, DOSING_RESULT_WRONG_AMOUNT);
@@ -143,11 +153,11 @@ static int test_outside_intake_window(void)
     /* Missed dose after the window ended: red. */
     failures += expect_result(&table, HOURS(9), 400, DOSING_RESULT_MISSED);
     /* Dose only partly taken in the window, window ended: still missed. */
-    failures += expect_result(&table, HOURS(9), 350, DOSING_RESULT_MISSED);
+    failures += expect_result(&table, HOURS(9), 360, DOSING_RESULT_MISSED);
     failures += expect_result(&table, HOURS(15), 100 + DOSING_TOLERANCE_MILLIGRAMS + 1,
                               DOSING_RESULT_MISSED);
     /* Unscheduled removal between windows: red. */
-    failures += expect_result(&table, HOURS(15), 50, DOSING_RESULT_UNSCHEDULED_REMOVAL);
+    failures += expect_result(&table, HOURS(15), 40, DOSING_RESULT_UNSCHEDULED_REMOVAL);
     failures += expect_result(&table, HOURS(9), 300 - DOSING_TOLERANCE_MILLIGRAMS - 1,
                               DOSING_RESULT_UNSCHEDULED_REMOVAL);
     /*
@@ -173,7 +183,7 @@ static int test_missed_without_initial_row(void)
         return 1;
     }
     failures += expect_result(&table, HOURS(2), 200, DOSING_RESULT_MISSED);
-    failures += expect_result(&table, HOURS(2), 50, DOSING_RESULT_UNSCHEDULED_REMOVAL);
+    failures += expect_result(&table, HOURS(2), 40, DOSING_RESULT_UNSCHEDULED_REMOVAL);
     return (failures != 0) ? 1 : 0;
 }
 

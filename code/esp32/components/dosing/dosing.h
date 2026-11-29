@@ -17,8 +17,13 @@
  * local midnight, weights are milligrams.
  */
 
-/* Allowed deviation for "weight corresponds to" comparisons. */
-#define DOSING_TOLERANCE_MILLIGRAMS 20
+/*
+ * Allowed deviation for "weight corresponds to" comparisons (filling check,
+ * W_after/W_before, day end). Fixed absolute value decided by the group
+ * from measurements on the real load cell; rationale and system limit
+ * (tablets below about 70 mg) in the README of this component.
+ */
+#define DOSING_TOLERANCE_MILLIGRAMS 50
 /*
  * Weight of the lightest tablet. A wrong amount whose deviation from the
  * target is smaller than this is shown blue instead of red (Requirement 1.8).

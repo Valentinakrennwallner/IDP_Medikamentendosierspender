@@ -55,3 +55,4 @@ The LLM prompts below were used with auto-selected Github Copilot standard model
 - Fix ESP32 link error (task 18, step A): enable CONFIG_MBEDTLS_HKDF_C for the secure channel and pin the other required mbedTLS options in sdkconfig.defaults (Claude Code, Claude Opus 5.5)
 - Fix ESP32 start-up crash (task 18, step A): call nimble_port_init() with error check before ble_att_set_preferred_mtu() and the GATT setup, check the MTU result, common cleanup on start failure (Claude Code, Claude Opus 5.5)
 - Mark task 18 step A as done in tasklist after the nRF Connect hardware test; task 18 stays in progress (Claude Code, Claude Opus 5.5)
+- Set the dosing tolerance to the agreed fixed 50 mg (task 1): constant changed, dosing and day-end host tests adjusted to the new boundaries, decision with measurements, system limit for light tablets and rejected 5 % alternative documented in the dosing README (Claude Code, Claude Opus 5.5)

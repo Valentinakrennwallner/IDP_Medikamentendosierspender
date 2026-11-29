@@ -77,9 +77,18 @@ Prompt (original, unchanged):
 Define a tolerance percentage as a configurable option for filling-check and dose comparison.
 ```
 
-- Note: `DOSING_TOLERANCE_MILLIGRAMS` (20 mg) exists as a fixed absolute value in
-  `code/esp32/components/dosing/dosing.h`. A percentage and the agreed value are
-  still missing. Decide the value as a team first (see task 12).
+- Note: `DOSING_TOLERANCE_MILLIGRAMS` exists as a fixed absolute value in
+  `code/esp32/components/dosing/dosing.h`.
+- Group decision (2026-11-29): fixed **50 mg** instead of 20 mg (measured noise
+  about +-3 to 5 mg, drift plus calibration error up to about 20 mg, lightest
+  tested tablet 270 mg; works for tablets from about 70 mg, lighter tablets such
+  as Sofran at about 27 mg are a documented system limit). The percentage (5 %
+  of the daily amount, GitHub issue #1) was rejected. Value changed, host tests
+  adjusted (boundaries +-50 mg taken, +-51 mg not), rationale in
+  `code/esp32/components/dosing/README.md`. No longer blocked.
+- Still open: compare with the target value W_after (current implementation, as
+  in the Design Document) or with the change since the last stable measurement
+  (separate decision).
 
 ### 2. MISRA: dynamic allocation — done
 Prompt (original, unchanged):
@@ -185,8 +194,9 @@ Prompt (original, unchanged):
 Filling check. "Add weight_check_filling() (2.9, 2.10): compare the measured weight with the sum of the day's target weights within a tolerance, flash red and report on failure, and recheck every 10 s. First ask me for the tolerance value, and put it in one constant."
 ```
 
-- Note: the comparison exists as `dosing_filling_is_correct()`. Missing: the agreed
-  tolerance value, red flashing, reporting and the 10 s recheck.
+- Note: the comparison exists as `dosing_filling_is_correct()` with the agreed
+  tolerance of 50 mg (task 1). Missing: red flashing, reporting and the 10 s
+  recheck.
 
 ### 13. Expected-weight table — partial
 Prompt (original, unchanged):
@@ -382,7 +392,9 @@ Verification and release Crypto review package. Prepare the independent review p
 
 ## Open decisions
 
-- Tolerance value for filling check and dose comparison (tasks 1 and 12).
+- Comparison basis of the tolerance: target value W_after (current
+  implementation) or change since the last stable measurement (task 1). The
+  value itself is decided: 50 mg.
 - Whether the ESP32 receives the tablet weight for the blue rule, or the fixed
   100 mg stays (task 14).
 - After the system runs: walk through the Design Document manually and compare

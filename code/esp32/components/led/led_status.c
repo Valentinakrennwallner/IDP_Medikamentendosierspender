@@ -16,7 +16,7 @@
 #include "led_status.h"
 
 #include "driver/gpio.h"
-#include "esp_log.h"
+#include "app_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -53,7 +53,7 @@ static void led_fault_flash_callback(void *argument)
     result = gpio_set_level(LED_RED_GPIO, fault_flash_on ? 1 : 0);
     if (result != ESP_OK)
     {
-        ESP_LOGE(TAG, "Failed to update fault LED");
+        app_log_error(TAG, "Failed to update fault LED");
     }
 }
 

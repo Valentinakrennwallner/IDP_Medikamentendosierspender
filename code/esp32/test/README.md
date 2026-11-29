@@ -98,6 +98,17 @@ built and run by the host CMake project in `../raspberry-pi`
 and `components/dosing/dosing.c`. The BLE thread (`main/app_ble.c`) and the
 LED combination (`main/app_led.c`) are tested on the hardware.
 
+`app_log_test.c` checks the pure part of the logging
+(`components/app_log`, `app_log_entry.c`): module names (`[a-z_]`, 1 to 15
+characters), the health-data filter (no digits, no `%`, printable, 1 to 120
+characters; times, weights and doses rejected), the version text, text and
+code entries, the replacement "Log message rejected" (under the caller's
+module or `app_log`), the BLE address as the only digit exception and the
+start-up message (Requirements 4.4, 4.8, 5.2, 5.3). It is built and run by
+the host CMake project in `../raspberry-pi` (`app_log_tests`). The queue,
+the logging thread and the flush (`app_log_esp32.c`) are tested on the
+hardware.
+
 `link_supervisor_test.c` checks the supervision of the BLE connection
 (`components/link_supervisor`) with an injected millisecond clock and a fake
 heartbeat sender: no heartbeat before a valid STARTUP (also not without an

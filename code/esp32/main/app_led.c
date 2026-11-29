@@ -9,7 +9,7 @@
 
 #include <stddef.h>
 
-#include "esp_log.h"
+#include "app_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
@@ -52,7 +52,7 @@ static void app_led_update(uint32_t fault_bit, bool fault_active, bool set_colou
 
     if ((app_led_lock == NULL) || (xSemaphoreTake(app_led_lock, portMAX_DELAY) != pdTRUE))
     {
-        ESP_LOGE(APP_LED_LOG_TAG, "LED lock not available");
+        app_log_error(APP_LED_LOG_TAG, "LED lock not available");
         return;
     }
     if (fault_active)
@@ -71,7 +71,7 @@ static void app_led_update(uint32_t fault_bit, bool fault_active, bool set_colou
     (void)xSemaphoreGive(app_led_lock);
     if (result != ESP_OK)
     {
-        ESP_LOGE(APP_LED_LOG_TAG, "LED update failed: %s", esp_err_to_name(result));
+        app_log_error_code(APP_LED_LOG_TAG, "LED update failed", (int32_t)result);
     }
 }
 

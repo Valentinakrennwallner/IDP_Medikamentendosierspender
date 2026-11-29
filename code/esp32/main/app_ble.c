@@ -32,7 +32,7 @@
 #include "app_led.h"
 #include "app_tasks.h"
 #include "ble_secure_transport.h"
-#include "esp_log.h"
+#include "app_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "heartbeat_client.h"
@@ -123,7 +123,7 @@ static void app_ble_on_event(ble_secure_event_t event, void *context)
     app_ble_host_event.size = 0U;
     if (!app_ble_post(&app_ble_host_event))
     {
-        ESP_LOGE(APP_BLE_LOG_TAG, "BLE event queue full: event dropped");
+        app_log_error(APP_BLE_LOG_TAG, "BLE event queue full: event dropped");
     }
 }
 
@@ -165,7 +165,9 @@ static int app_ble_on_message(secure_channel_message_type_t message_type,
     }
     else
     {
-        ESP_LOGW(APP_BLE_LOG_TAG, "Unexpected message type %d: closing", (int)message_type);
+        app_log_warn_code(APP_BLE_LOG_TAG,
+                          "Unexpected message type: closing",
+                          (int32_t)message_type);
     }
     return result;
 }
@@ -255,7 +257,7 @@ static void app_ble_flush_reports(void)
 
         if (sent != 0U)
         {
-            ESP_LOGI(APP_BLE_LOG_TAG, "%u buffered report(s) sent", (unsigned int)sent);
+            app_log_info_code(APP_BLE_LOG_TAG, "Buffered reports sent, count", (int32_t)sent);
         }
     }
 }
@@ -291,12 +293,12 @@ static void app_ble_apply(const startup_session_actions_t *actions)
 
     if (actions->set_time && (!wall_clock_service_set_unix_time(actions->unix_seconds)))
     {
-        ESP_LOGE(APP_BLE_LOG_TAG, "Received time not accepted by the clock");
+        app_log_error(APP_BLE_LOG_TAG, "Received time not accepted by the clock");
     }
     if (actions->show_no_schedule)
     {
-        ESP_LOGW(APP_BLE_LOG_TAG,
-                 "No schedule and time after 3 attempts: no evaluation, red LED flashing");
+        app_log_warn(APP_BLE_LOG_TAG,
+                     "No schedule and time after three attempts: no evaluation, red LED flashing");
         app_led_set_no_schedule(true);
     }
     if (actions->clear_no_schedule)
@@ -320,11 +322,12 @@ static void app_ble_apply(const startup_session_actions_t *actions)
     }
     if (actions->disconnect)
     {
-        ESP_LOGW(APP_BLE_LOG_TAG, "No valid schedule and time on this connection: disconnecting");
+        app_log_warn(APP_BLE_LOG_TAG,
+                     "No valid schedule and time on this connection: disconnecting");
         vTaskDelay(pdMS_TO_TICKS(APP_BLE_DISCONNECT_GRACE_MS));
         if (ble_secure_transport_disconnect(APP_BLE_LINK_TIMEOUT_MS) != BLE_SECURE_TRANSPORT_OK)
         {
-            ESP_LOGW(APP_BLE_LOG_TAG, "BLE link did not close within the timeout");
+            app_log_warn(APP_BLE_LOG_TAG, "BLE link did not close within the timeout");
         }
     }
 }
@@ -343,25 +346,26 @@ static void app_ble_handle_event(const app_ble_event_t *event, uint64_t now_ms)
     {
         startup_session_on_connected(&app_session, now_ms);
         link_supervisor_on_authenticated(&app_link);
-        ESP_LOGI(APP_BLE_LOG_TAG, "Secure connection established: waiting for schedule and time");
+        app_log_info(APP_BLE_LOG_TAG,
+                     "Secure connection established: waiting for schedule and time");
         app_ble_flush_reports();
     }
     else if (event->kind == APP_BLE_EVENT_DISCONNECTED)
     {
         startup_session_on_disconnected(&app_session);
         link_supervisor_on_disconnected(&app_link, now_ms, &link_actions);
-        ESP_LOGI(APP_BLE_LOG_TAG, "Secure connection ended");
+        app_log_info(APP_BLE_LOG_TAG, "Secure connection ended");
         if (link_actions.autonomous_entered)
         {
-            ESP_LOGW(APP_BLE_LOG_TAG,
-                     "Connection lost: autonomous mode, advertising for a reconnect");
+            app_log_warn(APP_BLE_LOG_TAG,
+                         "Connection lost: autonomous mode, advertising for a reconnect");
         }
     }
     else if (event->kind == APP_BLE_EVENT_ACKNOWLEDGEMENT)
     {
         if (link_supervisor_on_acknowledgement(&app_link, now_ms) != 0)
         {
-            ESP_LOGW(APP_BLE_LOG_TAG, "Unexpected acknowledgement ignored");
+            app_log_warn(APP_BLE_LOG_TAG, "Unexpected acknowledgement ignored");
         }
     }
     else
@@ -373,16 +377,16 @@ static void app_ble_handle_event(const app_ble_event_t *event, uint64_t now_ms)
         {
             app_ble_store_schedule();
             link_supervisor_on_startup_valid(&app_link, now_ms);
-            ESP_LOGI(APP_BLE_LOG_TAG, "Schedule and time received");
+            app_log_info(APP_BLE_LOG_TAG, "Schedule and time received");
         }
         else if (result == STARTUP_SESSION_TIME_UPDATED)
         {
             link_supervisor_on_startup_valid(&app_link, now_ms);
-            ESP_LOGI(APP_BLE_LOG_TAG, "Time updated after reconnect");
+            app_log_info(APP_BLE_LOG_TAG, "Time updated after reconnect");
         }
         else
         {
-            ESP_LOGW(APP_BLE_LOG_TAG, "Invalid STARTUP message rejected");
+            app_log_warn(APP_BLE_LOG_TAG, "Invalid STARTUP message rejected");
         }
         app_ble_apply(&actions);
     }
@@ -405,11 +409,11 @@ static void app_ble_supervise(uint64_t now_ms)
     }
     if (link_actions.disconnect)
     {
-        ESP_LOGW(APP_BLE_LOG_TAG,
-                 "No heartbeat acknowledgement for 2 min: disconnecting, autonomous mode");
+        app_log_warn(APP_BLE_LOG_TAG,
+                     "No heartbeat acknowledgement for two minutes: disconnecting, autonomous mode");
         if (ble_secure_transport_disconnect(APP_BLE_LINK_TIMEOUT_MS) != BLE_SECURE_TRANSPORT_OK)
         {
-            ESP_LOGW(APP_BLE_LOG_TAG, "BLE link did not close within the timeout");
+            app_log_warn(APP_BLE_LOG_TAG, "BLE link did not close within the timeout");
         }
     }
 }
@@ -464,7 +468,7 @@ bool app_ble_start(const uint8_t psk[SECURE_CHANNEL_PSK_SIZE])
     }
     if (!started)
     {
-        ESP_LOGE(APP_BLE_LOG_TAG, "BLE could not be started: no schedule and time");
+        app_log_error(APP_BLE_LOG_TAG, "BLE could not be started: no schedule and time");
         app_led_set_no_schedule(true);
     }
     return started;
@@ -489,7 +493,7 @@ void app_ble_close(void)
     vTaskDelay(pdMS_TO_TICKS(APP_BLE_CLOSE_GRACE_MS));
     if (ble_secure_transport_close(APP_BLE_LINK_TIMEOUT_MS) != BLE_SECURE_TRANSPORT_OK)
     {
-        ESP_LOGW(APP_BLE_LOG_TAG, "BLE link did not close within the timeout");
+        app_log_warn(APP_BLE_LOG_TAG, "BLE link did not close within the timeout");
     }
 }
 

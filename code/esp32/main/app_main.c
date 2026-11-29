@@ -24,7 +24,9 @@
 #include "app_led.h"
 #include "calibration.h"
 #include "dose_task.h"
-#include "esp_log.h"
+#include "app_log.h"
+#include "app_tasks.h"
+#include "esp_app_desc.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -38,11 +40,16 @@
 #if PERSISTENCE_PSK_SIZE != SECURE_CHANNEL_PSK_SIZE
 #error "The stored PSK must have the size of the secure-channel PSK"
 #endif
+#if APP_LOG_TASK_PRIORITY != APP_TASK_PRIORITY_LOGGING
+#error "The logging thread must have the logging priority of Table 2"
+#endif
 
 static const char *TAG = "meddispenser";
 
 /* Pause before the calibration dialog is offered again after a failure. */
 #define APP_CALIBRATION_RETRY_DELAY_MS UINT32_C(1000)
+/* Longest wait for the log output before a restart (group decision). */
+#define APP_LOG_FLUSH_TIMEOUT_MS UINT32_C(500)
 /* Pause before the PSK dialog is offered again after a failure. */
 #define APP_PSK_RETRY_DELAY_MS UINT32_C(1000)
 
@@ -60,17 +67,18 @@ static void app_run_calibration(void)
 
     for (;;)
     {
-        ESP_LOGW(TAG, "No valid calibration: starting serial calibration");
+        app_log_warn(TAG, "No valid calibration: starting serial calibration");
         result = weight_calibrate();
         if (result == CALIBRATION_OK)
         {
-            ESP_LOGI(TAG, "Calibration saved, restarting");
+            app_log_info(TAG, "Calibration saved, restarting");
+            (void)app_log_flush(APP_LOG_FLUSH_TIMEOUT_MS);
             esp_restart();
         }
-        ESP_LOGE(TAG, "Calibration not completed (result %d)", (int)result);
+        app_log_error_code(TAG, "Calibration not completed, result", (int32_t)result);
         if (led_status_set(LED_STATUS_FAULT_FLASH) != ESP_OK)
         {
-            ESP_LOGE(TAG, "RGB LED update failed");
+            app_log_error(TAG, "RGB LED update failed");
         }
         vTaskDelay(pdMS_TO_TICKS(APP_CALIBRATION_RETRY_DELAY_MS));
     }
@@ -92,7 +100,7 @@ static bool app_load_calibration(weight_calibration_t *calibration)
     }
     if (result != PERSISTENCE_OK)
     {
-        ESP_LOGW(TAG, "Calibration not available (result %d)", (int)result);
+        app_log_warn_code(TAG, "Calibration not available, result", (int32_t)result);
     }
     return (result == PERSISTENCE_OK);
 }
@@ -109,18 +117,19 @@ static void app_run_psk_commissioning(void)
 
     if (led_status_set(LED_STATUS_FAULT_FLASH) != ESP_OK)
     {
-        ESP_LOGE(TAG, "RGB LED update failed");
+        app_log_error(TAG, "RGB LED update failed");
     }
     for (;;)
     {
-        ESP_LOGW(TAG, "No valid pre-shared key: BLE disabled, starting serial commissioning");
+        app_log_warn(TAG, "No valid pre-shared key: BLE disabled, starting serial commissioning");
         result = psk_commission();
         if (result == PSK_COMMISSIONING_OK)
         {
-            ESP_LOGI(TAG, "Pre-shared key saved, restarting");
+            app_log_info(TAG, "Pre-shared key saved, restarting");
+            (void)app_log_flush(APP_LOG_FLUSH_TIMEOUT_MS);
             esp_restart();
         }
-        ESP_LOGE(TAG, "PSK commissioning not completed (result %d)", (int)result);
+        app_log_error_code(TAG, "PSK commissioning not completed, result", (int32_t)result);
         vTaskDelay(pdMS_TO_TICKS(APP_PSK_RETRY_DELAY_MS));
     }
 }
@@ -137,7 +146,7 @@ static bool app_load_psk(uint8_t psk[PERSISTENCE_PSK_SIZE])
 
     if (result != PERSISTENCE_OK)
     {
-        ESP_LOGW(TAG, "Pre-shared key not available (result %d)", (int)result);
+        app_log_warn_code(TAG, "Pre-shared key not available, result", (int32_t)result);
     }
     return (result == PERSISTENCE_OK);
 }
@@ -156,24 +165,27 @@ void app_main(void)
     uint8_t psk[PERSISTENCE_PSK_SIZE];
     esp_err_t result;
 
-    ESP_LOGI(TAG, "ESP32 application started");
+    /* First thing: logging thread and start-up message with the version
+     * (Requirements 5.3, 5.4). Without it the application runs without
+     * logging. */
+    (void)app_log_init(TAG, esp_app_get_description()->version);
 
     result = led_status_init();
     if (result != ESP_OK)
     {
-        ESP_LOGE(TAG, "RGB LED initialization failed: %s", esp_err_to_name(result));
+        app_log_error_code(TAG, "RGB LED initialization failed", (int32_t)result);
         return;
     }
 
     result = led_status_self_test();
     if (result != ESP_OK)
     {
-        ESP_LOGE(TAG, "RGB LED self-test failed: %s", esp_err_to_name(result));
+        app_log_error_code(TAG, "RGB LED self-test failed", (int32_t)result);
         return;
     }
     if (!app_led_init())
     {
-        ESP_LOGE(TAG, "LED lock could not be created");
+        app_log_error(TAG, "LED lock could not be created");
         return;
     }
 
@@ -190,27 +202,27 @@ void app_main(void)
     if (result != ESP_OK)
     {
         /* No measurement and no evaluation: flash red (fail closed). */
-        ESP_LOGE(TAG, "Weight measurement could not be started: %s", esp_err_to_name(result));
+        app_log_error_code(TAG, "Weight measurement could not be started", (int32_t)result);
         mbedtls_platform_zeroize(psk, sizeof(psk));
         (void)led_status_set(LED_STATUS_FAULT_FLASH);
         return;
     }
-    ESP_LOGI(TAG, "Weight measurement started");
+    app_log_info(TAG, "Weight measurement started");
 
     result = dose_task_start(app_ble_get_startup_schedule);
     if (result != ESP_OK)
     {
         /* No evaluation: flash red (fail closed). */
-        ESP_LOGE(TAG, "Dose evaluation could not be started: %s", esp_err_to_name(result));
+        app_log_error_code(TAG, "Dose evaluation could not be started", (int32_t)result);
         mbedtls_platform_zeroize(psk, sizeof(psk));
         (void)led_status_set(LED_STATUS_FAULT_FLASH);
         return;
     }
-    ESP_LOGI(TAG, "Dose evaluation started");
+    app_log_info(TAG, "Dose evaluation started");
 
     if (app_ble_start(psk))
     {
-        ESP_LOGI(TAG, "BLE started: waiting for schedule and time");
+        app_log_info(TAG, "BLE started: waiting for schedule and time");
     }
     mbedtls_platform_zeroize(psk, sizeof(psk));
 }

@@ -27,7 +27,7 @@
 #include <stdint.h>
 
 #include "app_ble.h"
-#include "esp_log.h"
+#include "app_log.h"
 #include "esp_sleep.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -37,6 +37,8 @@
 
 static const char *DAY_END_LOG_TAG = "day_end";
 
+/* Longest wait for the log output before deep sleep (group decision). */
+#define DAY_END_LOG_FLUSH_TIMEOUT_MS UINT32_C(500)
 /* Interval in which the number of unsent reports is checked while waiting. */
 #define DAY_END_FLUSH_POLL_MS UINT32_C(1000)
 
@@ -64,8 +66,9 @@ static void day_end_set_led(bool missed_dose)
 
     if (result != ESP_OK)
     {
-        ESP_LOGE(DAY_END_LOG_TAG, "LED could not be prepared for deep sleep: %s",
-                 esp_err_to_name(result));
+        app_log_error_code(DAY_END_LOG_TAG,
+                           "LED could not be prepared for deep sleep",
+                           (int32_t)result);
     }
 }
 
@@ -80,11 +83,11 @@ static void day_end_queue_reports(const day_end_outcome_t *outcome)
     if (outcome->missed_dose &&
         (!report_buffer_service_push_result(REPORT_STATUS_MISSED, outcome->last_intake_index)))
     {
-        ESP_LOGE(DAY_END_LOG_TAG, "Missed-dose report could not be queued");
+        app_log_error(DAY_END_LOG_TAG, "Missed-dose report could not be queued");
     }
     if (!report_buffer_service_push_day_end())
     {
-        ESP_LOGE(DAY_END_LOG_TAG, "Day-end report could not be queued");
+        app_log_error(DAY_END_LOG_TAG, "Day-end report could not be queued");
     }
 }
 
@@ -102,8 +105,7 @@ static void day_end_wait_for_reports(void)
 
     if (!app_ble_is_connected())
     {
-        ESP_LOGW(DAY_END_LOG_TAG, "No connection: waiting up to %u s for a reconnect",
-                 (unsigned int)(DAY_END_FLUSH_TIMEOUT_MS / UINT32_C(1000)));
+        app_log_warn(DAY_END_LOG_TAG, "No connection: waiting up to five minutes for a reconnect");
     }
 
     for (;;)
@@ -119,12 +121,13 @@ static void day_end_wait_for_reports(void)
 
     if (status == DAY_END_FLUSH_DONE)
     {
-        ESP_LOGI(DAY_END_LOG_TAG, "All reports sent");
+        app_log_info(DAY_END_LOG_TAG, "All reports sent");
     }
     else
     {
-        ESP_LOGW(DAY_END_LOG_TAG, "%u report(s) not sent within the timeout; they are lost",
-                 (unsigned int)pending);
+        app_log_warn_code(DAY_END_LOG_TAG,
+                          "Reports not sent within the timeout and lost, count",
+                          (int32_t)pending);
     }
 }
 
@@ -142,16 +145,16 @@ void day_end_sequence_run(const day_end_outcome_t *outcome)
 
     if (outcome == NULL)
     {
-        ESP_LOGE(DAY_END_LOG_TAG, "Day end without result: red LED held (fail closed)");
+        app_log_error(DAY_END_LOG_TAG, "Day end without result: red LED held (fail closed)");
         day_end_set_led(true);
         if (!report_buffer_service_push_day_end())
         {
-            ESP_LOGE(DAY_END_LOG_TAG, "Day-end report could not be queued");
+            app_log_error(DAY_END_LOG_TAG, "Day-end report could not be queued");
         }
     }
     else
     {
-        ESP_LOGI(DAY_END_LOG_TAG, "Day end: last intake window checked");
+        app_log_info(DAY_END_LOG_TAG, "Day end: last intake window checked");
         day_end_set_led(outcome->missed_dose);
         day_end_queue_reports(outcome);
     }
@@ -163,9 +166,12 @@ void day_end_sequence_run(const day_end_outcome_t *outcome)
     result = esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
     if (result != ESP_OK)
     {
-        ESP_LOGE(DAY_END_LOG_TAG, "Wake-up sources could not be disabled: %s",
-                 esp_err_to_name(result));
+        app_log_error_code(DAY_END_LOG_TAG,
+                           "Wake-up sources could not be disabled",
+                           (int32_t)result);
     }
-    ESP_LOGI(DAY_END_LOG_TAG, "Entering deep sleep until the reset button (EN) is pressed");
+    app_log_info(DAY_END_LOG_TAG, "Entering deep sleep until the reset button (EN) is pressed");
+    /* Let the logging thread print the last lines (at most 500 ms). */
+    (void)app_log_flush(DAY_END_LOG_FLUSH_TIMEOUT_MS);
     esp_deep_sleep_start();
 }

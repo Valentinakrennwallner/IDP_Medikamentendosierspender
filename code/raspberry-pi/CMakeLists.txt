@@ -373,6 +373,20 @@ if(BUILD_TESTING)
     )
     add_test(NAME link_supervisor_tests COMMAND link_supervisor_test)
 
+    add_executable(app_log_test
+        ../esp32/test/app_log_test.c
+        ../esp32/components/app_log/app_log_entry.c
+    )
+    target_include_directories(app_log_test PRIVATE
+        ../esp32/components/app_log
+    )
+    target_compile_options(app_log_test PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+    add_test(NAME app_log_tests COMMAND app_log_test)
+
     add_executable(report_buffer_test
         ../esp32/test/report_buffer_test.c
         ../esp32/components/report_buffer/report_buffer.c

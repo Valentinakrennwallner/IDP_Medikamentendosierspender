@@ -73,7 +73,7 @@ if the secure-channel handshake does not finish within 15 seconds.
   restarted (also not after the DISCONNECT event), a new connection is
   rejected, and the stored PSK is erased. Only the reset button (EN) starts
   BLE again (Requirement 1.7).
-- **Log:** own BLE address and address type once the host is synchronised
+- **Log** (through `components/app_log`, task 5): own BLE address and address type once the host is synchronised
   (`BLE address XX:XX:XX:XX:XX:XX (public)`, needed for `device_address` in
   the Raspberry Pi configuration; not secret), central connected, link
   closed with reason, handshake timeout, MTU too small, notifications

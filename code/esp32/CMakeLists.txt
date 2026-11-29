@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
 
+# Software version for the start-up log message and the app description
+# (Design Document, Chapter 6, Section 6.3, Requirement 5.3).
+set(PROJECT_VER "0.1.0")
+
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(medication_dispenser_esp32)
 

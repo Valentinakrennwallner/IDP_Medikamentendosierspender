@@ -4,6 +4,11 @@ Build this project with ESP-IDF from this directory.
 
 ## Start-up (`main/app_main.c`)
 
+0. Logging thread and start-up message with the software version
+   (`app_log_init()`, `components/app_log`, task 5): `Firmware started,
+   version 0.1.0`. All application log messages go through `app_log`
+   (non-blocking queue, logging thread with priority 2, health-data
+   filter); see `components/app_log/README.md`.
 1. RGB LED initialisation and self-test (red, green, blue).
 2. `persistence_init()` and `persistence_calibration_load()`. Any result
    other than `PERSISTENCE_OK` counts as "no calibration".
@@ -81,7 +86,7 @@ Priorities in `main/app_tasks.h`: "high" = 5, "medium" = 4, "low" = 2.
 | Dose evaluation and LED status display (`main/dose_task.c`, `main/app_led.c`) | 5 | implemented (task 21), stack 4096 bytes |
 | Bluetooth communication (`main/app_ble.c`) | 4 | implemented (task 18), stack 4096 bytes; the NimBLE host task itself runs with the priority fixed by ESP-IDF (21), see `components/ble/README.md` |
 | Heartbeat | 4 | implemented in the BLE thread (`main/app_ble.c`, task 19): deviation from Table 2, one thread instead of two with the same priority, see `components/link_supervisor/README.md` |
-| Logging | 2 | open (task 21) |
+| Logging (`components/app_log`) | 2 | implemented (task 5), stack 3072 bytes, queue of 16 entries |
 
 ### Weight-measurement thread
 
@@ -150,6 +155,8 @@ the RESULT reports) and the BLE thread that sends the buffered reports
   (exactly once, in order, buffered while disconnected).
 - `wall_clock`: ESP32 clock (Unix time from the Raspberry Pi plus esp_timer,
   Austrian local time, state "no time", current row, intake window).
+- `app_log`: logging thread, non-blocking queue and health-data filter
+  (Requirements 4.4, 5.1 to 5.4, task 5).
 - `led`: RGB status handling and startup self-test.
 - `ble`: NimBLE transport, heartbeat, reconnect, and buffered results.
 - `secure_channel`: authenticated key agreement, encryption, and replay checks.

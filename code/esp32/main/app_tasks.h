@@ -8,11 +8,13 @@
  * "high" and therefore share one priority.
  * Design Document, Chapter 2, Section 2.3 (Table 2).
  *
- * The weight-measurement thread, the dose-evaluation thread (task 21) and
- * the BLE application thread (task 18) exist; the other values are
- * reserved for the threads still to be wired (logging, heartbeat in
- * task 19). The
- * NimBLE host task itself has the priority fixed by ESP-IDF (21).
+ * Threads: weight measurement and dose evaluation (task 21), BLE
+ * application thread with the heartbeat (tasks 18, 19) and the logging
+ * thread (components/app_log, task 5, created with APP_LOG_TASK_PRIORITY,
+ * which app_main.c checks against APP_TASK_PRIORITY_LOGGING).
+ * APP_TASK_PRIORITY_HEARTBEAT is unused: the heartbeat runs in the BLE
+ * thread (task 19). The NimBLE host task itself has the priority fixed by
+ * ESP-IDF (21).
  */
 
 #define APP_TASK_PRIORITY_WEIGHT 5U

@@ -34,7 +34,7 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 | 2 | MISRA: dynamic allocation | both | done |
 | 3 | MISRA: stdio | Pi | open |
 | 4 | Pi logging module | Pi | done |
-| 5 | ESP32 logging wrapper | ESP32 | open |
+| 5 | ESP32 logging wrapper | ESP32 | done (Valentina) - hardware-tested; flush before deep sleep/restart not yet checked on the board |
 | 6 | Result and fault payloads | protocol | done |
 | 7 | Gateway message dispatch | Pi | done |
 | 8 | Calibration data and NVS | ESP32 | done (Valentina) |
@@ -63,7 +63,7 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 | 31 | Hardware test plan | verification | open |
 | 32 | Crypto review package | verification | open |
 
-Summary: 18 done, 6 partial, 0 in progress, 8 open.
+Summary: 19 done, 6 partial, 0 in progress, 7 open.
 
 Suggested order: finish the dosing logic (1, 12–14), then the ESP32 sensor
 path (8–11), then wire both applications (20, 21 and 22–27), then verification.
@@ -119,12 +119,15 @@ Pi logging module. "Add src/logging with log_info/warn/error(module, ...) printi
 - Note: the sentence was cut off in the original list; the ending above follows Requirement 5.4.
 - Done: `code/raspberry-pi/src/logging`, tests in `test/logging_test.c`.
 
-### 5. ESP32 logging wrapper — open
+### 5. ESP32 logging wrapper — done (Valentina) - hardware-tested; flush before deep sleep/restart not yet checked on the board
 Prompt (original, unchanged):
 
 ```text
 ESP32 logging wrapper. "Add an ESP32 app_log component over ESP-IDF logging with module name, level and timestamp, a version start-up message, and a rule that no health data is logged. Use it in led, weight and ble."
 ```
+
+- Implemented: `code/esp32/components/app_log` - non-variadic API like the Pi (`app_log_info/warn/error`, `*_code` variants, `app_log_ble_address()` as documented filter exception), health-data filter as on the Pi (module `[a-z_]` 1-15, message printable 1-120 without digits and `%`, rejected messages replaced; pure part `app_log_entry.c`, tests in `code/esp32/test/app_log_test.c`), static queue of 16 entries without blocking, logging thread with priority 2 printing through the ESP-IDF logging functions (timestamp in ms since boot, level, module), dropped messages counted and reported, start-up message "Firmware started, version 0.1.0" first (`PROJECT_VER` in `code/esp32/CMakeLists.txt`), `app_log_flush()` (at most 500 ms) before deep sleep and restart. All 85 production `ESP_LOGx` calls in 10 files converted (all ESP32 modules, not only led/weight/ble); texts with digits reworded ("every ten seconds"), runtime values as codes (`esp_err_t` numbers instead of `esp_err_to_name()`).
+- Hardware test passed (2026-11-29): first application line "Firmware started, version 0.1.0"; all own messages without digits ("three attempts", "ten seconds", "in time"); sensor fault and recovery logged correctly; code format "BLE link closed, reason (code 534)". Not yet checked on the board: `app_log_flush()` before deep sleep and restart (with the next day-end test or a recalibration / PSK entry).
 
 ### 6. Result and fault payloads — done
 Prompt (original, unchanged):
@@ -344,7 +347,7 @@ ESP32 Create the FreeRTOS tasks and priorities from Design Document Table 2.3 (w
 - Still open: BLE connection and schedule/time reception, ESP32 clock and intake window (task 20; until then every change above 5 g counts as a sensor fault), FAULT report to the Raspberry Pi (task 15), result buffer, dose-evaluation thread (`dosing_evaluate()`), heartbeat and logging threads.
 - Dose-evaluation part (Valentina): `code/esp32/components/dose_monitor` (pure logic, tests in `code/esp32/test/dose_monitor_test.c`) and the dose-evaluation thread `main/dose_task.c` (priority 5, stack 4096 bytes, schedule source passed at start, in production `app_ble_get_startup_schedule()`): filling check (flashing red, FAULT "filling error" on change, recheck every 10 s), table registered with the clock, evaluation of every stable weight with LED colour and RESULT reports on change, day-end trigger moved from the weight thread (`weight_task_stop()`); `main/app_led.c` is the single LED owner (four fault indications over the result colour). Group decisions: strict filling check (restart during the day = system limit), "not yet taken" reported, "taken" before the first window not reported, unexpected increase reported as "wrong amount" for intake 0 (transition, own status to be agreed), suspend and flash on "no valid time", results not logged (also the day-end log made neutral). - Hardware test of the dose-evaluation part passed (2026-11-29, temporary test block in `app_main.c` with clock and schedule set without Pi, removed afterwards): scenario 1 - incorrect filling detected (flashing red), after correction table registered and green, 07:00 off, removal green, about 70 mg extra blue, larger deviation red without a new report, back green, coin back off; scenario 2 - 07:58 off, 08:00 red (missed), late removal green, unscheduled removal red, put back green; scenario 3 - day end at 11:00 through the dose-evaluation thread ("Day end: last intake window checked"), 300 s wait, "5 report(s) not sent", deep sleep. Logs neutral (no weights, results or schedule times).
 - Issue found in this test: every coin removal caused a 10 s sensor fault (flashing red, FAULT report). Resolved by the fix under task 10 (hardware-tested 2026-11-29).
-- Not part of this task: logging thread (Table 2, low; still open), heartbeat (task 19).
+- Not part of this task: logging thread (Table 2, low; done in task 5), heartbeat (task 19).
 
 ### 22. Config loader — partial
 Prompt (original, unchanged):

@@ -9,7 +9,7 @@
 
 #include <stddef.h>
 
-#include "esp_log.h"
+#include "app_log.h"
 #include "freertos/FreeRTOS.h"
 
 static const char *REPORT_BUFFER_LOG_TAG = "report_buffer";
@@ -30,11 +30,11 @@ static bool report_buffer_service_log_push(report_buffer_push_result_t result)
 {
     if (result == REPORT_BUFFER_PUSH_OLDEST_DROPPED)
     {
-        ESP_LOGW(REPORT_BUFFER_LOG_TAG, "Report buffer full: oldest report dropped");
+        app_log_warn(REPORT_BUFFER_LOG_TAG, "Report buffer full: oldest report dropped");
     }
     else if (result == REPORT_BUFFER_PUSH_INVALID)
     {
-        ESP_LOGE(REPORT_BUFFER_LOG_TAG, "Invalid report not queued");
+        app_log_error(REPORT_BUFFER_LOG_TAG, "Invalid report not queued");
     }
     else
     {

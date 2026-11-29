@@ -20,7 +20,7 @@
 #include <stdbool.h>
 #include <string.h>
 
-#include "esp_log.h"
+#include "app_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -220,7 +220,7 @@ static void handshake_timeout(void *argument)
     (void)argument;
     if ((active_connection != BLE_HS_CONN_HANDLE_NONE) && !get_established())
     {
-        ESP_LOGW(TAG, "Handshake not completed within 15 s: disconnecting");
+        app_log_warn(TAG, "Handshake not completed in time: disconnecting");
         (void)ble_gap_terminate(active_connection, BLE_ERR_REM_USER_CONN_TERM);
     }
 }
@@ -447,13 +447,14 @@ static int process_handshake_message(const uint8_t *data, size_t size)
         return -1;
     }
     /* Stack reserve of the host task after the ECDHE step (decision: 6144 bytes). */
-    ESP_LOGI(TAG, "NimBLE host stack: %u bytes never used",
-             (unsigned int)uxTaskGetStackHighWaterMark(NULL));
+    app_log_info_code(TAG,
+                      "NimBLE host stack bytes never used",
+                      (int32_t)uxTaskGetStackHighWaterMark(NULL));
     if (established)
     {
         set_established(true);
         (void)esp_timer_stop(handshake_timer);
-        ESP_LOGI(TAG, "BLE secure-channel handshake established");
+        app_log_info(TAG, "BLE secure-channel handshake established");
         emit_event(BLE_SECURE_EVENT_ESTABLISHED);
     }
     return 0;
@@ -684,7 +685,7 @@ static int gap_event(struct ble_gap_event *event, void *argument)
                                         BLE_ERR_REM_USER_CONN_TERM);
                 return 0;
             }
-            ESP_LOGI(TAG, "BLE central connected");
+            app_log_info(TAG, "BLE central connected");
             active_connection = event->connect.conn_handle;
             set_link_handle(event->connect.conn_handle);
             clear_reassembly();
@@ -721,8 +722,9 @@ static int gap_event(struct ble_gap_event *event, void *argument)
             }
             if (event->disconnect.conn.conn_handle == link_handle)
             {
-                ESP_LOGI(TAG, "BLE link closed (reason 0x%x)",
-                         (unsigned int)event->disconnect.reason);
+                app_log_info_code(TAG,
+                                  "BLE link closed, reason",
+                                  (int32_t)event->disconnect.reason);
                 set_link_handle(BLE_HS_CONN_HANDLE_NONE);
             }
             (void)start_advertising();
@@ -731,7 +733,7 @@ static int gap_event(struct ble_gap_event *event, void *argument)
             if ((event->subscribe.conn_handle == active_connection) &&
                 (event->subscribe.cur_notify == 0U))
             {
-                ESP_LOGW(TAG, "Notifications disabled by the central: disconnecting");
+                app_log_warn(TAG, "Notifications disabled by the central: disconnecting");
                 close_connection();
             }
             break;
@@ -740,9 +742,9 @@ static int gap_event(struct ble_gap_event *event, void *argument)
                 (event->mtu.value < MEDDISP_BLE_FRAGMENT_HEADER_SIZE +
                                     MEDDISP_BLE_MAX_FRAGMENT_PAYLOAD + 3U))
             {
-                ESP_LOGW(TAG, "ATT MTU %u below %u: disconnecting",
-                         (unsigned int)event->mtu.value,
-                         MEDDISP_BLE_REQUIRED_ATT_MTU);
+                app_log_warn_code(TAG,
+                                  "ATT MTU below the required size: disconnecting",
+                                  (int32_t)event->mtu.value);
                 close_connection();
             }
             break;
@@ -764,15 +766,11 @@ static void log_own_address(void)
     if (ble_hs_id_copy_addr(own_address_type, address, NULL) == 0)
     {
         /* NimBLE stores the address least significant byte first. */
-        ESP_LOGI(TAG, "BLE address %02X:%02X:%02X:%02X:%02X:%02X (%s)",
-                 (unsigned int)address[5], (unsigned int)address[4],
-                 (unsigned int)address[3], (unsigned int)address[2],
-                 (unsigned int)address[1], (unsigned int)address[0],
-                 (own_address_type == BLE_OWN_ADDR_PUBLIC) ? "public" : "random");
+        app_log_ble_address(TAG, address, own_address_type == BLE_OWN_ADDR_PUBLIC);
     }
     else
     {
-        ESP_LOGW(TAG, "Own BLE address not available");
+        app_log_warn(TAG, "Own BLE address not available");
     }
 }
 
@@ -791,7 +789,7 @@ static void host_sync(void)
     }
     if (result != 0)
     {
-        ESP_LOGE(TAG, "Unable to start BLE advertising: %d", result);
+        app_log_error_code(TAG, "Unable to start BLE advertising", (int32_t)result);
     }
 }
 
@@ -811,7 +809,7 @@ static void close_transport(void)
     }
     close_connection();
     mbedtls_platform_zeroize(commissioned_psk, sizeof(commissioned_psk));
-    ESP_LOGI(TAG, "BLE transport closed: advertising stopped");
+    app_log_info(TAG, "BLE transport closed: advertising stopped");
 }
 
 /*
@@ -990,7 +988,7 @@ int ble_secure_transport_start(const uint8_t psk[SECURE_CHANNEL_PSK_SIZE],
     }
     if (esp_result != ESP_OK)
     {
-        ESP_LOGE(TAG, "BLE timers could not be created: %s", esp_err_to_name(esp_result));
+        app_log_error_code(TAG, "BLE timers could not be created", (int32_t)esp_result);
         start_cleanup(false);
         return -1;
     }
@@ -999,7 +997,7 @@ int ble_secure_transport_start(const uint8_t psk[SECURE_CHANNEL_PSK_SIZE],
     esp_result = nimble_port_init();
     if (esp_result != ESP_OK)
     {
-        ESP_LOGE(TAG, "NimBLE could not be initialised: %s", esp_err_to_name(esp_result));
+        app_log_error_code(TAG, "NimBLE could not be initialised", (int32_t)esp_result);
         start_cleanup(false);
         return -1;
     }
@@ -1015,7 +1013,7 @@ int ble_secure_transport_start(const uint8_t psk[SECURE_CHANNEL_PSK_SIZE],
     }
     if (result != 0)
     {
-        ESP_LOGE(TAG, "BLE MTU or GATT setup failed: %d", result);
+        app_log_error_code(TAG, "BLE MTU or GATT setup failed", (int32_t)result);
         start_cleanup(true);
         return -1;
     }

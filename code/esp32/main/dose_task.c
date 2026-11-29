@@ -27,7 +27,7 @@
 #include "day_end.h"
 #include "day_end_sequence.h"
 #include "dose_monitor.h"
-#include "esp_log.h"
+#include "app_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -98,11 +98,11 @@ static void dose_task_take_schedule(void)
         schedule.entry_count = count;
         if (dose_monitor_set_schedule(&evaluation_monitor, &schedule))
         {
-            ESP_LOGI(DOSE_TASK_LOG_TAG, "Schedule available: filling check");
+            app_log_info(DOSE_TASK_LOG_TAG, "Schedule available: filling check");
         }
         else
         {
-            ESP_LOGE(DOSE_TASK_LOG_TAG, "Schedule not usable for the table");
+            app_log_error(DOSE_TASK_LOG_TAG, "Schedule not usable for the table");
         }
     }
     (void)memset(entries, 0, sizeof(entries));
@@ -119,11 +119,12 @@ static void dose_task_apply(const dose_monitor_actions_t *actions)
     {
         if (actions->filling_error_active)
         {
-            ESP_LOGW(DOSE_TASK_LOG_TAG, "Filling incorrect: red LED flashing, recheck every 10 s");
+            app_log_warn(DOSE_TASK_LOG_TAG,
+                         "Filling incorrect: red LED flashing, recheck every ten seconds");
         }
         else
         {
-            ESP_LOGI(DOSE_TASK_LOG_TAG, "Filling correct again");
+            app_log_info(DOSE_TASK_LOG_TAG, "Filling correct again");
         }
         app_led_set_filling_error(actions->filling_error_active);
         if (!report_buffer_service_push_fault(REPORT_STATUS_FILLING_ERROR,
@@ -131,25 +132,27 @@ static void dose_task_apply(const dose_monitor_actions_t *actions)
                                                   ? REPORT_FAULT_ACTIVE
                                                   : REPORT_FAULT_CLEARED))
         {
-            ESP_LOGE(DOSE_TASK_LOG_TAG, "Filling report could not be queued");
+            app_log_error(DOSE_TASK_LOG_TAG, "Filling report could not be queued");
         }
     }
     if (actions->register_table)
     {
         if (wall_clock_service_set_table(dose_monitor_table(&evaluation_monitor)))
         {
-            ESP_LOGI(DOSE_TASK_LOG_TAG, "Filling correct: table registered, evaluation started");
+            app_log_info(DOSE_TASK_LOG_TAG,
+                         "Filling correct: table registered, evaluation started");
         }
         else
         {
-            ESP_LOGE(DOSE_TASK_LOG_TAG, "Table could not be registered: no evaluation");
+            app_log_error(DOSE_TASK_LOG_TAG, "Table could not be registered: no evaluation");
         }
     }
     if (actions->no_time_changed)
     {
         if (actions->no_time_active)
         {
-            ESP_LOGW(DOSE_TASK_LOG_TAG, "No valid time: evaluation suspended, red LED flashing");
+            app_log_warn(DOSE_TASK_LOG_TAG,
+                         "No valid time: evaluation suspended, red LED flashing");
         }
         app_led_set_no_time(actions->no_time_active);
     }
@@ -161,11 +164,11 @@ static void dose_task_apply(const dose_monitor_actions_t *actions)
     {
         if (report_buffer_service_push_result(actions->result_status, actions->intake_index))
         {
-            ESP_LOGI(DOSE_TASK_LOG_TAG, "Dose result changed: reported");
+            app_log_info(DOSE_TASK_LOG_TAG, "Dose result changed: reported");
         }
         else
         {
-            ESP_LOGE(DOSE_TASK_LOG_TAG, "Result report could not be queued");
+            app_log_error(DOSE_TASK_LOG_TAG, "Result report could not be queued");
         }
     }
     if (actions->day_ended)

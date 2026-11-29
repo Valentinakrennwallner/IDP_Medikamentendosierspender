@@ -69,3 +69,5 @@ The LLM prompts below were used with auto-selected Github Copilot standard model
 - Record the passed hardware test of the sensor-fault fix in tasklist (task 10, issue resolved) (Claude Code, Claude Opus 5.5)
 - Add ESP32 heartbeat and connection supervision (task 19): link_supervisor component on top of heartbeat_client (heartbeat after STARTUP, 2 min acknowledgement timeout, autonomous mode, flush at every tick, no heartbeat after DAY_END) with host tests, busy result in heartbeat_client, wiring in the BLE thread, 500 ms before the final close (Claude Code, Claude Opus 5.5)
 - Record the passed regression hardware test of task 19 (without Pi) in tasklist (Claude Code, Claude Opus 5.5)
+- Add ESP32 logging (task 5): app_log component with non-variadic API, health-data filter as on the Pi, non-blocking queue and low-priority logging thread over ESP-IDF logging, start-up message with version 0.1.0, flush before deep sleep and restart, all ESP_LOGx calls converted, with host tests (Claude Code, Claude Opus 5.5)
+- Record the passed hardware test of task 5 in tasklist (flush before deep sleep/restart still to be checked on the board) (Claude Code, Claude Opus 5.5)

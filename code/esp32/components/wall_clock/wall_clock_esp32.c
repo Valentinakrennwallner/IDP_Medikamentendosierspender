@@ -10,7 +10,7 @@
 
 #include <stddef.h>
 
-#include "esp_log.h"
+#include "app_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 
@@ -63,11 +63,11 @@ bool wall_clock_service_set_unix_time(int64_t unix_seconds)
 
     if (accepted)
     {
-        ESP_LOGI(WALL_CLOCK_LOG_TAG, "Time set");
+        app_log_info(WALL_CLOCK_LOG_TAG, "Time set");
     }
     else
     {
-        ESP_LOGW(WALL_CLOCK_LOG_TAG, "Received time rejected: no valid time");
+        app_log_warn(WALL_CLOCK_LOG_TAG, "Received time rejected: no valid time");
     }
     return accepted;
 }

@@ -33,7 +33,7 @@
 
 #include "app_led.h"
 #include "app_tasks.h"
-#include "esp_log.h"
+#include "app_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -76,18 +76,17 @@ static void weight_task_report_sensor_fault(bool no_stable_weight)
 {
     if (no_stable_weight)
     {
-        ESP_LOGW(WEIGHT_TASK_LOG_TAG,
-                 "Sensor fault: no stable weight for 60 s, evaluation suspended, "
-                 "rechecking every 1 s until a stable weight");
+        app_log_warn(WEIGHT_TASK_LOG_TAG,
+                     "Sensor fault: no stable weight for sixty seconds, evaluation suspended, rechecking every second until a stable weight");
     }
     else
     {
-        ESP_LOGW(WEIGHT_TASK_LOG_TAG,
-                 "Sensor fault: evaluation suspended, rechecking every 10 s");
+        app_log_warn(WEIGHT_TASK_LOG_TAG,
+                     "Sensor fault: evaluation suspended, rechecking every ten seconds");
     }
     if (!report_buffer_service_push_fault(REPORT_STATUS_SENSOR_FAULT, REPORT_FAULT_ACTIVE))
     {
-        ESP_LOGE(WEIGHT_TASK_LOG_TAG, "Sensor fault report could not be queued");
+        app_log_error(WEIGHT_TASK_LOG_TAG, "Sensor fault report could not be queued");
     }
 }
 
@@ -99,10 +98,10 @@ static void weight_task_report_sensor_fault(bool no_stable_weight)
  */
 static void weight_task_report_sensor_recovered(void)
 {
-    ESP_LOGI(WEIGHT_TASK_LOG_TAG, "Sensor recovered: evaluation resumed");
+    app_log_info(WEIGHT_TASK_LOG_TAG, "Sensor recovered: evaluation resumed");
     if (!report_buffer_service_push_fault(REPORT_STATUS_SENSOR_FAULT, REPORT_FAULT_CLEARED))
     {
-        ESP_LOGE(WEIGHT_TASK_LOG_TAG, "Sensor recovery report could not be queued");
+        app_log_error(WEIGHT_TASK_LOG_TAG, "Sensor recovery report could not be queued");
     }
 }
 
@@ -305,8 +304,9 @@ void weight_task_stop(void)
     }
     if (result != ESP_OK)
     {
-        ESP_LOGE(WEIGHT_TASK_LOG_TAG, "Measurement timer could not be stopped: %s",
-                 esp_err_to_name(result));
+        app_log_error_code(WEIGHT_TASK_LOG_TAG,
+                           "Measurement timer could not be stopped",
+                           (int32_t)result);
     }
     if (stable_weight_mailbox != NULL)
     {

@@ -108,9 +108,9 @@ static esp_err_t led_write_rgb(int red, int green, int blue)
 esp_err_t led_status_init(void)
 {
     gpio_config_t config = {
-        .pin_bit_mask = (1ULL << LED_RED_GPIO) |
-                        (1ULL << LED_GREEN_GPIO) |
-                        (1ULL << LED_BLUE_GPIO),
+        .pin_bit_mask = (1ULL << (uint32_t)LED_RED_GPIO) |
+                        (1ULL << (uint32_t)LED_GREEN_GPIO) |
+                        (1ULL << (uint32_t)LED_BLUE_GPIO),
         .mode = GPIO_MODE_OUTPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,

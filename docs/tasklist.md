@@ -472,23 +472,33 @@ Verification and release Crypto review package. Prepare the independent review p
   (ESP32: toolchain `sys/queue.h` via `--include`, path from the compiler),
   only MISRA findings suppressed in SDK/build headers, and any critical
   cppcheck error (or "There were critical errors" in the checkers report)
-  fails the test. Full ESP32 screening afterwards: 0 critical, 0 mandatory,
-  75 required, 30 advisory (before: 28 required, 25 advisory, file not
-  analysed).
-- Open (decision needed): required MISRA findings in own ESP32 code found by
-  the complete screening, listed with proposals in the task report of
-  2026-11-29: Rule 11.8 (`ble_secure_transport.c`, const removed for the
-  advertising UUID), Rule 15.7 (missing final `else` in
-  `ble_secure_transport.c`, `heartbeat_client.c`, `secure_channel_mbedtls.c`),
-  Rules 21.14/21.16 (`memcmp()` with the string literal `"MDP1"` in
-  `secure_channel_mbedtls.c`), Rule 10.1 (shift of `gpio_num_t` values in
-  `led_status.c` and `weight.c`), Rule 8.4 (`app_main()` without prototype).
-  Known macro patterns (ESP-IDF/NimBLE) are listed in `code/esp32/README.md`.
-- Log line "Notifications disabled by the central: disconnecting" still
-  appears when a central with notifications enabled ends the connection or
-  the link breaks, and on the handshake timeout: NimBLE reports the end of
-  the subscription (`BLE_GAP_SUBSCRIBE_REASON_TERM`) before the DISCONNECT
-  event. Harmless (the second terminate fails quietly); can be filtered by
-  the subscribe reason. Not changed yet.
+  fails the test. The forced header itself is treated like an SDK header
+  (only MISRA findings suppressed; corrected in a second commit, the first
+  count of 75 required findings contained 29 findings in the toolchain
+  `sys/queue.h`). Before: 28 required (file not analysed); with the file:
+  46 required.
+- Resolved (same branch): the required findings in own ESP32 code from the
+  complete screening - Rule 11.8 (`ble_secure_transport.c`: non-const copy of
+  the service UUID for the advertising data instead of casting const away),
+  Rule 15.7 (final `else` added in `ble_secure_transport.c`,
+  `heartbeat_client.c`, `secure_channel_mbedtls.c`), Rules 21.14/21.16
+  (`memcmp()`/`memcpy()` with a byte array `PROTOCOL_MAGIC` instead of the
+  string literal `"MDP1"` in `secure_channel_mbedtls.c`; interop test with the
+  OpenSSL backend passes), Rule 10.1 (GPIO numbers cast to `uint32_t` before
+  the shift in `led_status.c` and `weight.c`), Rule 8.4 (prototype of
+  `app_main()`). Screening afterwards: 0 critical, 0 mandatory, 32 required,
+  31 advisory. The 32 required findings are 31 known ESP-IDF/NimBLE macro
+  patterns (listed in `code/esp32/README.md`) and one probable false alarm:
+  Rule 7.2 at `UINT64_C(0x00000000FFFFFFFF)` in
+  `code/protocol/src/startup_message.c` (cppcheck does not know `UINT64_C`
+  from the toolchain `stdint.h` and sees a constant without `U` suffix);
+  shared protocol file, not changed.
+- Resolved (same branch): the log line "Notifications disabled by the
+  central: disconnecting" appeared when a central with notifications enabled
+  ended the connection or the link broke, and on the handshake timeout:
+  NimBLE reports the end of the subscription with
+  `BLE_GAP_SUBSCRIBE_REASON_TERM` before the DISCONNECT event. Such events are
+  now ignored; only a central that really switches notifications off is
+  disconnected.
 - Resolved: sensor fault on every coin removal (task 10, fix hardware-tested
   2026-11-29).

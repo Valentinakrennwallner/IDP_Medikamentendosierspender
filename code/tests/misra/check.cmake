@@ -119,12 +119,16 @@ set(CPPCHECK_ARGUMENTS
 foreach(FILTER IN LISTS FILE_FILTERS)
     list(APPEND CPPCHECK_ARGUMENTS "--file-filter=${FILTER}")
 endforeach()
+set(FORCE_INCLUDE_DIRS)
 foreach(FORCE_INCLUDE IN LISTS FORCE_INCLUDE_FILES)
     file(TO_CMAKE_PATH "${FORCE_INCLUDE}" FORCE_INCLUDE)
     if(NOT EXISTS "${FORCE_INCLUDE}")
         message(FATAL_ERROR "check.cmake: FORCE_INCLUDE_FILES entry ${FORCE_INCLUDE} not found.")
     endif()
     list(APPEND CPPCHECK_ARGUMENTS "--include=${FORCE_INCLUDE}")
+    # The forced header is not project code either (see FOREIGN_HEADER_DIRS).
+    get_filename_component(FORCE_INCLUDE_DIR "${FORCE_INCLUDE}" DIRECTORY)
+    list(APPEND FORCE_INCLUDE_DIRS "${FORCE_INCLUDE_DIR}")
 endforeach()
 # The checkers report states whether a critical error ended an analysis.
 set(CHECKERS_REPORT "${REPORT_DIR}/misra_checkers_${DEVICE}.txt")
@@ -138,12 +142,17 @@ foreach(RULE IN LISTS MISRA_DEVIATED_RULES)
     list(APPEND CPPCHECK_ARGUMENTS "--suppress=misra-c2012-${RULE}")
 endforeach()
 # Generated headers in the build directory (e.g. ESP-IDF sdkconfig.h with
-# about 1000 CONFIG_ macros) and SDK headers are not project code: their MISRA
+# about 1000 CONFIG_ macros), SDK headers and the forced toolchain headers
+# (FORCE_INCLUDE_FILES) are not project code: their MISRA
 # findings are suppressed and their other non-critical findings are dropped
 # below. Critical errors are NOT suppressed (see the header comment).
 string(REPLACE "\\" "/" BUILD_DIR_PATTERN "${REPORT_DIR}")
 set(FOREIGN_HEADER_DIRS "${BUILD_DIR_PATTERN}")
 list(APPEND CPPCHECK_ARGUMENTS "--suppress=misra-c2012-*:${BUILD_DIR_PATTERN}/*")
+foreach(FORCE_INCLUDE_DIR IN LISTS FORCE_INCLUDE_DIRS)
+    list(APPEND FOREIGN_HEADER_DIRS "${FORCE_INCLUDE_DIR}")
+    list(APPEND CPPCHECK_ARGUMENTS "--suppress=misra-c2012-*:${FORCE_INCLUDE_DIR}/*")
+endforeach()
 if(DEFINED EXCLUDE_HEADERS_DIR AND NOT EXCLUDE_HEADERS_DIR STREQUAL "")
     file(TO_CMAKE_PATH "${EXCLUDE_HEADERS_DIR}" EXCLUDE_HEADERS_DIR)
     list(APPEND FOREIGN_HEADER_DIRS "${EXCLUDE_HEADERS_DIR}")

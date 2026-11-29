@@ -40,14 +40,14 @@ static bool weight_initialized;
 weight_result_t weight_init(void)
 {
     const gpio_config_t data_config = {
-        .pin_bit_mask = (UINT64_C(1) << HX711_DATA_GPIO),
+        .pin_bit_mask = (UINT64_C(1) << (uint32_t)HX711_DATA_GPIO),
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
         .intr_type = GPIO_INTR_DISABLE,
     };
     const gpio_config_t clock_config = {
-        .pin_bit_mask = (UINT64_C(1) << HX711_CLOCK_GPIO),
+        .pin_bit_mask = (UINT64_C(1) << (uint32_t)HX711_CLOCK_GPIO),
         .mode = GPIO_MODE_OUTPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,

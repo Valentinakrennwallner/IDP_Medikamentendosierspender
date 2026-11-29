@@ -159,6 +159,8 @@ static bool app_load_psk(uint8_t psk[PERSISTENCE_PSK_SIZE])
  * Design Document, Chapter 2, Sections 2.1 (system start) and 2.3,
  * Chapter 3 (ESP32 flowchart), and Chapter 6, Section 6.2, Requirement 4.7.
  */
+/* ESP-IDF calls app_main() and no header declares it (MISRA C:2012 Rule 8.4). */
+void app_main(void);
 void app_main(void)
 {
     weight_calibration_t calibration;

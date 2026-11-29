@@ -186,6 +186,10 @@ int heartbeat_client_tick(heartbeat_client_t *client,
         client->next_reconnect_ms =
             monotonic_time_ms + HEARTBEAT_RECONNECT_INTERVAL_MS;
     }
+    else
+    {
+        /* Not connected and no reconnect due. */
+    }
 
     return result;
 }

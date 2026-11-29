@@ -67,6 +67,14 @@ static const char *TAG = "ble_secure";
 static const ble_uuid128_t service_uuid =
     BLE_UUID128_INIT(0x9e, 0xca, 0xdc, 0x24, 0x0e, 0xe5, 0xa9, 0xe0,
                      0xf3, 0x93, 0xf3, 0xb5, 0x01, 0x00, 0x40, 0x7e);
+/*
+ * Non-const copy of the service UUID for the advertising data: NimBLE's
+ * ble_hs_adv_fields takes a non-const pointer, and casting const away
+ * would violate MISRA C:2012 Rule 11.8. Never written.
+ */
+static ble_uuid128_t advertised_service_uuid =
+    BLE_UUID128_INIT(0x9e, 0xca, 0xdc, 0x24, 0x0e, 0xe5, 0xa9, 0xe0,
+                     0xf3, 0x93, 0xf3, 0xb5, 0x01, 0x00, 0x40, 0x7e);
 static const ble_uuid128_t message_uuid =
     BLE_UUID128_INIT(0x9e, 0xca, 0xdc, 0x24, 0x0e, 0xe5, 0xa9, 0xe0,
                      0xf3, 0x93, 0xf3, 0xb5, 0x02, 0x00, 0x40, 0x7e);
@@ -644,7 +652,7 @@ static int start_advertising(void)
     }
     (void)memset(&fields, 0, sizeof(fields));
     fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
-    fields.uuids128 = (ble_uuid128_t *)&service_uuid;
+    fields.uuids128 = &advertised_service_uuid;
     fields.num_uuids128 = 1U;
     fields.uuids128_is_complete = 1U;
     fields.name = (const uint8_t *)name;
@@ -700,6 +708,10 @@ static int gap_event(struct ble_gap_event *event, void *argument)
             {
                 close_connection();
             }
+            else
+            {
+                /* Session ready, handshake deadline running. */
+            }
             break;
         case BLE_GAP_EVENT_NOTIFY_TX:
             if ((event->notify_tx.conn_handle == active_connection) &&
@@ -712,6 +724,10 @@ static int gap_event(struct ble_gap_event *event, void *argument)
                 else if (transmit_pending && (send_next_notification() != 0))
                 {
                     close_connection();
+                }
+                else
+                {
+                    /* Fragment sent or nothing pending. */
                 }
             }
             break;
@@ -730,8 +746,12 @@ static int gap_event(struct ble_gap_event *event, void *argument)
             (void)start_advertising();
             break;
         case BLE_GAP_EVENT_SUBSCRIBE:
+            /* NimBLE reports the end of a subscription with reason TERM
+             * before the DISCONNECT event when a link ends; that is not a
+             * central switching notifications off. */
             if ((event->subscribe.conn_handle == active_connection) &&
-                (event->subscribe.cur_notify == 0U))
+                (event->subscribe.cur_notify == 0U) &&
+                (event->subscribe.reason != BLE_GAP_SUBSCRIBE_REASON_TERM))
             {
                 app_log_warn(TAG, "Notifications disabled by the central: disconnecting");
                 close_connection();

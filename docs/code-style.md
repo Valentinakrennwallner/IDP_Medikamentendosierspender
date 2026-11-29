@@ -80,6 +80,7 @@ may differ; keep any deviation local and consistent with the relevant SDK API.
   stops analysing that file. In SDK and build headers only MISRA findings
   are suppressed. System headers that cppcheck cannot find on its own are
   passed with `FORCE_INCLUDE_FILES` (ESP32: `sys/queue.h` of the toolchain for
-  the NimBLE headers, path taken from the compiler in `code/esp32/CMakeLists.txt`).
+  the NimBLE headers, path taken from the compiler in `code/esp32/CMakeLists.txt`);
+  like SDK headers, their MISRA findings are not counted.
   `ctest -R misra_deviation_list` checks that list against
   [MISRA deviations](misra-deviations.md) and does not need cppcheck.

@@ -77,7 +77,9 @@ if the secure-channel handshake does not finish within 15 seconds.
   (`BLE address XX:XX:XX:XX:XX:XX (public)`, needed for `device_address` in
   the Raspberry Pi configuration; not secret), central connected, link
   closed with reason, handshake timeout, MTU too small, notifications
-  disabled, and the unused NimBLE host stack after each handshake step. Never
+  disabled by the central (not when NimBLE ends the subscription because the
+  link ends, `BLE_GAP_SUBSCRIBE_REASON_TERM`), and the unused NimBLE host
+  stack after each handshake step. Never
   the PSK, keys or message contents.
 
 ### Deviations from the Design Document

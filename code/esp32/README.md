@@ -182,4 +182,8 @@ Known patterns from ESP-IDF and NimBLE macros (not changed, listed in the
 report): Rules 10.1/10.4 in `ESP_LOG_LEVEL()` (only in
 `components/app_log/app_log_esp32.c`) and in comparisons with
 `BLE_HS_CONN_HANDLE_NONE`, Rule 10.3 when assigning it, Rule 11.6 in
-`OS_MBUF_PKTLEN()`, Rule 7.2 in `portMUX_INITIALIZER_UNLOCKED`.
+`OS_MBUF_PKTLEN()`, Rule 7.2 in `portMUX_INITIALIZER_UNLOCKED`. Probable
+false alarm: Rule 7.2 at `UINT64_C(...)` in `code/protocol/src/startup_message.c`
+(cppcheck does not know `UINT64_C` from the toolchain). Status after the fix
+of the own findings (2026-11-29): 0 critical, 0 mandatory, 32 required (all
+of the kinds above), 31 advisory.

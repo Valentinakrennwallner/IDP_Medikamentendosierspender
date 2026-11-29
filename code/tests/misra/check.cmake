@@ -5,6 +5,7 @@
 #         -DCOMPILE_COMMANDS=<build>/compile_commands.json
 #         -DREPORT_DIR=<build>
 #         [-DCPPCHECK_EXECUTABLE=cppcheck] [-DEXCLUDE_HEADERS_DIR=<SDK dir>]
+#         [-DFORCE_INCLUDE_FILES=<header>[;<header>...]]
 #         -P check.cmake
 #
 # - Only production code of the selected device and the shared protocol is
@@ -25,6 +26,17 @@
 #   counted in the report but do not fail the test.
 # - The advisory rules listed in deviated_rules.cmake are skipped; each has a
 #   deviation record in docs/misra-deviations.md.
+# - No file may be skipped silently: a critical cppcheck error (syntax error,
+#   preprocessor #error, internal error, unknown macro) in any file, also in
+#   an SDK header, ends the analysis of that translation unit, so the test
+#   FAILS and names the error. In SDK and build headers only MISRA findings
+#   are suppressed (and other non-critical findings dropped), never critical
+#   errors. Before this rule, a syntax error in a NimBLE header made cppcheck
+#   skip components/ble/ble_secure_transport.c without any message.
+# - FORCE_INCLUDE_FILES are passed as --include=<file> (included before every
+#   checked file). The ESP32 build passes sys/queue.h of the toolchain:
+#   NimBLE headers use STAILQ_HEAD from it, and cppcheck does not know the
+#   compiler's built-in system include paths.
 # The cppcheck MISRA addon is a preliminary screen covering a subset of the
 # rules; it is not proof of MISRA C compliance.
 
@@ -107,6 +119,17 @@ set(CPPCHECK_ARGUMENTS
 foreach(FILTER IN LISTS FILE_FILTERS)
     list(APPEND CPPCHECK_ARGUMENTS "--file-filter=${FILTER}")
 endforeach()
+foreach(FORCE_INCLUDE IN LISTS FORCE_INCLUDE_FILES)
+    file(TO_CMAKE_PATH "${FORCE_INCLUDE}" FORCE_INCLUDE)
+    if(NOT EXISTS "${FORCE_INCLUDE}")
+        message(FATAL_ERROR "check.cmake: FORCE_INCLUDE_FILES entry ${FORCE_INCLUDE} not found.")
+    endif()
+    list(APPEND CPPCHECK_ARGUMENTS "--include=${FORCE_INCLUDE}")
+endforeach()
+# The checkers report states whether a critical error ended an analysis.
+set(CHECKERS_REPORT "${REPORT_DIR}/misra_checkers_${DEVICE}.txt")
+file(REMOVE "${CHECKERS_REPORT}")
+list(APPEND CPPCHECK_ARGUMENTS "--checkers-report=${CHECKERS_REPORT}")
 # Skip only the advisory rules with a deviation record in
 # docs/misra-deviations.md (the misra_deviation_list test checks that the
 # list and the records match).
@@ -115,15 +138,22 @@ foreach(RULE IN LISTS MISRA_DEVIATED_RULES)
     list(APPEND CPPCHECK_ARGUMENTS "--suppress=misra-c2012-${RULE}")
 endforeach()
 # Generated headers in the build directory (e.g. ESP-IDF sdkconfig.h with
-# about 1000 CONFIG_ macros) are not project code.
+# about 1000 CONFIG_ macros) and SDK headers are not project code: their MISRA
+# findings are suppressed and their other non-critical findings are dropped
+# below. Critical errors are NOT suppressed (see the header comment).
 string(REPLACE "\\" "/" BUILD_DIR_PATTERN "${REPORT_DIR}")
-list(APPEND CPPCHECK_ARGUMENTS "--suppress=*:${BUILD_DIR_PATTERN}/*")
+set(FOREIGN_HEADER_DIRS "${BUILD_DIR_PATTERN}")
+list(APPEND CPPCHECK_ARGUMENTS "--suppress=misra-c2012-*:${BUILD_DIR_PATTERN}/*")
 if(DEFINED EXCLUDE_HEADERS_DIR AND NOT EXCLUDE_HEADERS_DIR STREQUAL "")
     file(TO_CMAKE_PATH "${EXCLUDE_HEADERS_DIR}" EXCLUDE_HEADERS_DIR)
+    list(APPEND FOREIGN_HEADER_DIRS "${EXCLUDE_HEADERS_DIR}")
     list(APPEND CPPCHECK_ARGUMENTS
         "--config-exclude=${EXCLUDE_HEADERS_DIR}"
-        "--suppress=*:${EXCLUDE_HEADERS_DIR}/*")
+        "--suppress=misra-c2012-*:${EXCLUDE_HEADERS_DIR}/*")
 endif()
+# cppcheck error ids that end the analysis of a translation unit.
+set(CRITICAL_ID_PATTERN
+    ":(syntaxError|cppcheckError|internalAstError|internalError|preprocessorErrorDirective|unknownMacro|syntaxErrorBadType|internalCheckFailed):")
 
 execute_process(
     COMMAND "${CPPCHECK_EXECUTABLE}" ${CPPCHECK_ARGUMENTS}
@@ -146,6 +176,7 @@ list(REMOVE_DUPLICATES FINDING_LINES)
 get_filename_component(CODE_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 file(TO_CMAKE_PATH "${CODE_ROOT}" CODE_ROOT)
 
+set(CRITICAL_FINDINGS)
 set(MANDATORY_FINDINGS)
 set(REQUIRED_FINDINGS)
 set(ADVISORY_FINDINGS)
@@ -155,9 +186,21 @@ foreach(LINE IN LISTS FINDING_LINES)
     # Normalise Windows path separators; file(TO_CMAKE_PATH) is not used
     # because it treats ':' as a list separator on Linux.
     string(REPLACE "\\" "/" LINE "${LINE}")
+    # SDK or build header? (checked on the full path, before shortening)
+    set(IN_FOREIGN_HEADER FALSE)
+    foreach(FOREIGN_DIR IN LISTS FOREIGN_HEADER_DIRS)
+        string(FIND "${LINE}" "${FOREIGN_DIR}/" FOREIGN_POSITION)
+        if(FOREIGN_POSITION EQUAL 0)
+            set(IN_FOREIGN_HEADER TRUE)
+        endif()
+    endforeach()
     string(REPLACE "${CODE_ROOT}/" "" LINE "${LINE}")
     string(REGEX REPLACE "^(\\.\\./)+[^:]*/code/" "" LINE "${LINE}")
-    if(LINE MATCHES ":misra-config:")
+    if(LINE MATCHES "${CRITICAL_ID_PATTERN}")
+        list(APPEND CRITICAL_FINDINGS "${LINE}")
+    elseif(IN_FOREIGN_HEADER)
+        # Non-critical finding in an SDK or build header: not project code.
+    elseif(LINE MATCHES ":misra-config:")
         math(EXPR CONFIG_NOTES "${CONFIG_NOTES} + 1")
     elseif(LINE MATCHES ":misra-c2012-[0-9.]+:Mandatory rule")
         list(APPEND MANDATORY_FINDINGS "${LINE}")
@@ -170,6 +213,7 @@ foreach(LINE IN LISTS FINDING_LINES)
     endif()
 endforeach()
 
+list(LENGTH CRITICAL_FINDINGS CRITICAL_COUNT)
 list(LENGTH MANDATORY_FINDINGS MANDATORY_COUNT)
 list(LENGTH REQUIRED_FINDINGS REQUIRED_COUNT)
 list(LENGTH ADVISORY_FINDINGS ADVISORY_COUNT)
@@ -203,6 +247,7 @@ endfunction()
 misra_rule_summary("${MANDATORY_FINDINGS}" MANDATORY_SUMMARY)
 misra_rule_summary("${REQUIRED_FINDINGS}" REQUIRED_SUMMARY)
 misra_rule_summary("${ADVISORY_FINDINGS}" ADVISORY_SUMMARY)
+string(REPLACE ";" "\n" CRITICAL_LIST "${CRITICAL_FINDINGS}")
 string(REPLACE ";" "\n" MANDATORY_LIST "${MANDATORY_FINDINGS}")
 string(REPLACE ";" "\n" REQUIRED_LIST "${REQUIRED_FINDINGS}")
 string(REPLACE ";" "\n" ADVISORY_LIST "${ADVISORY_FINDINGS}")
@@ -211,6 +256,7 @@ string(REPLACE ";" "\n" OTHER_LIST "${OTHER_FINDINGS}")
 set(REPORT
 "MISRA C screening report (cppcheck MISRA addon) - device: ${DEVICE}
 
+Critical cppcheck errors (analysis incomplete): ${CRITICAL_COUNT}
 Mandatory findings: ${MANDATORY_COUNT}
 ${MANDATORY_SUMMARY}
 Required findings: ${REQUIRED_COUNT}
@@ -220,6 +266,9 @@ ${ADVISORY_SUMMARY}
 Other cppcheck findings: ${OTHER_COUNT}
 misra-config notes (not violations): ${CONFIG_NOTES}
 Rule 17.3: enforced by the compiler (GCC >= 14), not by this screen.
+
+--- Critical (file not analysed completely) ---
+${CRITICAL_LIST}
 
 --- Mandatory ---
 ${MANDATORY_LIST}
@@ -242,6 +291,24 @@ message(STATUS
     "Required by rule:\n${REQUIRED_SUMMARY}"
     "Advisory by rule:\n${ADVISORY_SUMMARY}"
     "Full report: ${REPORT_FILE}")
+
+# Backstop: the checkers report also lists critical errors that were not
+# printed as a finding line.
+set(CHECKERS_CRITICAL FALSE)
+if(EXISTS "${CHECKERS_REPORT}")
+    file(READ "${CHECKERS_REPORT}" CHECKERS_TEXT)
+    if(CHECKERS_TEXT MATCHES "There were critical errors")
+        set(CHECKERS_CRITICAL TRUE)
+    endif()
+endif()
+if((CRITICAL_COUNT GREATER 0) OR CHECKERS_CRITICAL)
+    message(FATAL_ERROR
+        "MISRA screening failed: cppcheck could not analyse every file completely "
+        "(a critical error ends the analysis of the file, which would otherwise be "
+        "skipped silently):\n${CRITICAL_LIST}\n"
+        "See ${CHECKERS_REPORT}. Typical cause: a system header that cppcheck cannot "
+        "find (pass it with FORCE_INCLUDE_FILES).")
+endif()
 
 if(MANDATORY_COUNT GREATER 0)
     message(FATAL_ERROR

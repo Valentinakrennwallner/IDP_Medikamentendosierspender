@@ -163,3 +163,23 @@ the RESULT reports) and the BLE thread that sends the buffered reports
 
 Keep dose evaluation and user-visible safety feedback local to the ESP32, as
 specified in the documentation under "Software Architecture".
+
+## MISRA screening (`ctest -R misra_c_screening`)
+
+Registered in `CMakeLists.txt`, implemented in `code/tests/misra/check.cmake`
+(see `docs/code-style.md`). Two ESP32 specifics:
+
+- `sys/queue.h` of the toolchain is passed to cppcheck with `--include`
+  (`FORCE_INCLUDE_FILES`, path derived from `CMAKE_C_COMPILER`): the NimBLE
+  header `os/os_mbuf.h` uses `STAILQ_HEAD` from it. Without it cppcheck stops
+  with a syntax error and, until this fix, skipped
+  `components/ble/ble_secure_transport.c` without any message.
+- Critical cppcheck errors now fail the test instead of being hidden by the
+  suppression of the ESP-IDF headers; only MISRA findings are suppressed
+  there.
+
+Known patterns from ESP-IDF and NimBLE macros (not changed, listed in the
+report): Rules 10.1/10.4 in `ESP_LOG_LEVEL()` (only in
+`components/app_log/app_log_esp32.c`) and in comparisons with
+`BLE_HS_CONN_HANDLE_NONE`, Rule 10.3 when assigning it, Rule 11.6 in
+`OS_MBUF_PKTLEN()`, Rule 7.2 in `portMUX_INITIALIZER_UNLOCKED`.

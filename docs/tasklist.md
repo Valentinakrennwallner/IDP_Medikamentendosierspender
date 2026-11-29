@@ -463,13 +463,32 @@ Verification and release Crypto review package. Prepare the independent review p
 
 ## Known issues
 
-- MISRA screening skips `code/esp32/components/ble/ble_secure_transport.c`
-  (found in task 18): cppcheck stops with a syntax error in the NimBLE header
-  `os/os_mbuf.h` (`STAILQ_HEAD` from `sys/queue.h` of the toolchain is not on
-  the include path) and silently leaves the file out of `misra_c_screening`.
-  With a copy of `sys/queue.h` on the include path the file is screened; its
-  findings were then only ESP-IDF macro patterns (`ESP_LOGx`, `portMUX`,
-  `BLE_HS_CONN_HANDLE_NONE`) like in the other ESP32 files. The screening
-  setup (`code/tests/misra/check.cmake`) is not changed yet.
+- Resolved (branch `fix/misra-screening-ble`, 2026-11-29): the MISRA
+  screening skipped `code/esp32/components/ble/ble_secure_transport.c`
+  silently. Cause: cppcheck stopped with a syntax error in the NimBLE header
+  `os/os_mbuf.h` (`STAILQ_HEAD` from `sys/queue.h` not known), and the
+  suppression of all findings in the ESP-IDF headers also hid that critical
+  error. Fix in `code/tests/misra/check.cmake`: `FORCE_INCLUDE_FILES`
+  (ESP32: toolchain `sys/queue.h` via `--include`, path from the compiler),
+  only MISRA findings suppressed in SDK/build headers, and any critical
+  cppcheck error (or "There were critical errors" in the checkers report)
+  fails the test. Full ESP32 screening afterwards: 0 critical, 0 mandatory,
+  75 required, 30 advisory (before: 28 required, 25 advisory, file not
+  analysed).
+- Open (decision needed): required MISRA findings in own ESP32 code found by
+  the complete screening, listed with proposals in the task report of
+  2026-11-29: Rule 11.8 (`ble_secure_transport.c`, const removed for the
+  advertising UUID), Rule 15.7 (missing final `else` in
+  `ble_secure_transport.c`, `heartbeat_client.c`, `secure_channel_mbedtls.c`),
+  Rules 21.14/21.16 (`memcmp()` with the string literal `"MDP1"` in
+  `secure_channel_mbedtls.c`), Rule 10.1 (shift of `gpio_num_t` values in
+  `led_status.c` and `weight.c`), Rule 8.4 (`app_main()` without prototype).
+  Known macro patterns (ESP-IDF/NimBLE) are listed in `code/esp32/README.md`.
+- Log line "Notifications disabled by the central: disconnecting" still
+  appears when a central with notifications enabled ends the connection or
+  the link breaks, and on the handshake timeout: NimBLE reports the end of
+  the subscription (`BLE_GAP_SUBSCRIBE_REASON_TERM`) before the DISCONNECT
+  event. Harmless (the second terminate fails quietly); can be filtered by
+  the subscribe reason. Not changed yet.
 - Resolved: sensor fault on every coin removal (task 10, fix hardware-tested
   2026-11-29).

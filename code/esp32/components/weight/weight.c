@@ -157,14 +157,16 @@ static weight_result_t weight_read_raw(int32_t *raw_counts)
 }
 
 /*
- * Convert one HX711 sample and reject readings outside the specified limits.
+ * Read and convert one HX711 sample. Only the electrical faults of a single
+ * sample are checked here: conversion timeout (Requirement 2.1) and the
+ * 24-bit limit values (Requirement 2.2). The range check (Requirement 2.3)
+ * and the 5 g change check (Requirement 2.4) apply to the stable weight
+ * (weight_in_range(), components/weight_monitor), so that a short force
+ * while a tablet is taken out is not a sensor fault.
  * Design Document, Chapter 2, Section 2.1, and Chapter 6, Section 6.1,
- * Requirements 2.3 and 2.4.
+ * Requirements 2.1 and 2.2.
  */
 weight_result_t weight_read(const weight_calibration_t *calibration,
-                            bool intake_window_active,
-                            bool has_previous_measurement,
-                            float previous_weight_grams,
                             weight_measurement_t *measurement)
 {
     int32_t raw_counts;
@@ -175,8 +177,7 @@ weight_result_t weight_read(const weight_calibration_t *calibration,
 
     if ((calibration == NULL) || (measurement == NULL) ||
         !isfinite(calibration->counts_per_gram) ||
-        (calibration->counts_per_gram == 0.0F) ||
-        (has_previous_measurement && !isfinite(previous_weight_grams)))
+        (calibration->counts_per_gram == 0.0F))
     {
         return WEIGHT_RESULT_INVALID_ARGUMENT;
     }
@@ -194,15 +195,7 @@ weight_result_t weight_read(const weight_calibration_t *calibration,
     adjusted_counts = (int64_t)raw_counts -
                       (int64_t)calibration->tare_offset_counts;
     weight_grams = (float)adjusted_counts / calibration->counts_per_gram;
-    if (!isfinite(weight_grams) ||
-        (weight_grams < WEIGHT_MINIMUM_GRAMS) ||
-        (weight_grams > WEIGHT_MAXIMUM_GRAMS))
-    {
-        return WEIGHT_RESULT_IMPLAUSIBLE;
-    }
-    if (!intake_window_active && has_previous_measurement &&
-        (fabsf(weight_grams - previous_weight_grams) >
-         WEIGHT_MAXIMUM_OUTSIDE_WINDOW_CHANGE_GRAMS))
+    if (!isfinite(weight_grams))
     {
         return WEIGHT_RESULT_IMPLAUSIBLE;
     }
@@ -223,9 +216,6 @@ weight_result_t weight_read(const weight_calibration_t *calibration,
  * (Hazard 2), and Chapter 6, Section 6.1, Requirement 2.5.
  */
 weight_measure_status_t weight_measure(const weight_calibration_t *calibration,
-                                       bool intake_window_active,
-                                       bool has_previous_measurement,
-                                       float previous_weight_grams,
                                        weight_measurement_t *measurement)
 {
     weight_measure_status_t status = WEIGHT_MEASURE_SENSOR_FAULT;
@@ -235,9 +225,7 @@ weight_measure_status_t weight_measure(const weight_calibration_t *calibration,
     for (attempt = 0U; (attempt <= WEIGHT_MEASURE_RETRIES) && !finished;
          ++attempt)
     {
-        weight_result_t result = weight_read(calibration, intake_window_active,
-                                             has_previous_measurement,
-                                             previous_weight_grams, measurement);
+        weight_result_t result = weight_read(calibration, measurement);
         if (result == WEIGHT_RESULT_OK)
         {
             status = WEIGHT_MEASURE_OK;
@@ -255,10 +243,80 @@ weight_measure_status_t weight_measure(const weight_calibration_t *calibration,
         }
         else
         {
-            /* Timeout, limit value, or implausible weight: read again. */
+            /* Timeout, limit value or non-finite weight: read again. */
         }
     }
 
+    return status;
+}
+
+/*
+ * True if a weight lies within the measuring range of the load cell,
+ * WEIGHT_MINIMUM_GRAMS to WEIGHT_MAXIMUM_GRAMS (both included), and is
+ * finite. Design Document, Chapter 6, Section 6.1, Requirement 2.3.
+ */
+bool weight_in_range(float weight_grams)
+{
+    return (isfinite(weight_grams) != 0) && (weight_grams >= WEIGHT_MINIMUM_GRAMS) &&
+           (weight_grams <= WEIGHT_MAXIMUM_GRAMS);
+}
+
+/*
+ * Measure until the stability window gives a stable weight, at most
+ * max_measurements measurements (weight_measure() each), and check its
+ * range. Returns WEIGHT_MEASURE_OK and writes the stable weight only if it
+ * is stable and within the range; a sensor fault of weight_measure() is
+ * returned at once; no stable weight within max_measurements or a stable
+ * weight outside the range gives WEIGHT_MEASURE_SENSOR_FAULT. Used for the
+ * control measurement of the commissioning calibration.
+ * Design Document, Chapter 2, Section 2.1, and Chapter 6, Section 6.1,
+ * Requirements 2.3, 2.5 and 2.8.
+ */
+weight_measure_status_t weight_measure_stable(const weight_calibration_t *calibration,
+                                              uint32_t max_measurements,
+                                              weight_measurement_t *measurement)
+{
+    weight_stability_t stability;
+    weight_measurement_t sample = {0, 0.0F};
+    weight_measure_status_t status = WEIGHT_MEASURE_SENSOR_FAULT;
+    float stable_grams = 0.0F;
+    uint32_t count;
+    bool finished = false;
+
+    if ((calibration == NULL) || (measurement == NULL))
+    {
+        return WEIGHT_MEASURE_INVALID_ARGUMENT;
+    }
+    weight_stability_reset(&stability);
+    for (count = 0U; (count < max_measurements) && !finished; ++count)
+    {
+        status = weight_measure(calibration, &sample);
+        if (status != WEIGHT_MEASURE_OK)
+        {
+            finished = true;
+        }
+        else if (weight_stability_add(&stability, sample.grams, &stable_grams))
+        {
+            finished = true;
+            if (weight_in_range(stable_grams))
+            {
+                measurement->raw_counts = sample.raw_counts;
+                measurement->grams = stable_grams;
+            }
+            else
+            {
+                status = WEIGHT_MEASURE_SENSOR_FAULT;
+            }
+        }
+        else
+        {
+            /* Not stable yet: measure again. */
+        }
+    }
+    if (!finished)
+    {
+        status = WEIGHT_MEASURE_SENSOR_FAULT;
+    }
     return status;
 }
 

@@ -156,7 +156,7 @@ static int test_valid_reading_and_pulse_count(void)
 
     set_sample(UINT32_C(51000));
     if ((weight_init() != WEIGHT_RESULT_OK) ||
-        (weight_read(&calibration, true, false, 0.0F, &measurement) !=
+        (weight_read(&calibration, &measurement) !=
          WEIGHT_RESULT_OK) ||
         (measurement.raw_counts != 51000) || (measurement.grams != 50.0F) ||
         (rising_edges != PULSES_PER_READ) || (clock_level != 0))
@@ -173,7 +173,7 @@ static int test_negative_raw_value(void)
     weight_measurement_t measurement = {0, 0.0F};
 
     set_sample(UINT32_C(0x00FFFC18));
-    if ((weight_read(&calibration, true, false, 0.0F, &measurement) !=
+    if ((weight_read(&calibration, &measurement) !=
          WEIGHT_RESULT_OK) ||
         (measurement.raw_counts != -1000) || (measurement.grams != -1.0F))
     {
@@ -189,13 +189,13 @@ static int test_limit_values_are_faulty(void)
     weight_measurement_t measurement = {0, 0.0F};
 
     set_sample(UINT32_C(0x007FFFFF));
-    if (weight_read(&calibration, true, false, 0.0F, &measurement) !=
+    if (weight_read(&calibration, &measurement) !=
         WEIGHT_RESULT_SENSOR_FAULT)
     {
         return 1;
     }
     set_sample(UINT32_C(0x00800000));
-    if (weight_read(&calibration, true, false, 0.0F, &measurement) !=
+    if (weight_read(&calibration, &measurement) !=
         WEIGHT_RESULT_SENSOR_FAULT)
     {
         return 1;
@@ -203,60 +203,31 @@ static int test_limit_values_are_faulty(void)
     return 0;
 }
 
-/* Requirement 2.3: weights outside -5 g to 100 g are implausible. */
+/*
+ * Requirement 2.3 applies to the stable weight: weight_read() accepts a
+ * single sample outside -5 g to 100 g (short force while a tablet is taken
+ * out); weight_in_range() checks the limits, both included. Requirement 2.4
+ * (5 g change) is checked in components/weight_monitor.
+ */
 static int test_weight_range(void)
 {
     weight_calibration_t calibration = {0, 1000.0F};
     weight_measurement_t measurement = {0, 0.0F};
 
-    set_sample(UINT32_C(100000));
-    if (weight_read(&calibration, true, false, 0.0F, &measurement) !=
-        WEIGHT_RESULT_OK)
-    {
-        return 1;
-    }
     set_sample(UINT32_C(100001));
-    if (weight_read(&calibration, true, false, 0.0F, &measurement) !=
-        WEIGHT_RESULT_IMPLAUSIBLE)
-    {
-        return 1;
-    }
-    set_sample(UINT32_C(0x00FFEC78));
-    if (weight_read(&calibration, true, false, 0.0F, &measurement) !=
-        WEIGHT_RESULT_OK)
+    if ((weight_read(&calibration, &measurement) != WEIGHT_RESULT_OK) ||
+        (fabsf(measurement.grams - 100.001F) > 0.0001F))
     {
         return 1;
     }
     set_sample(UINT32_C(0x00FFEC77));
-    if (weight_read(&calibration, true, false, 0.0F, &measurement) !=
-        WEIGHT_RESULT_IMPLAUSIBLE)
+    if (weight_read(&calibration, &measurement) != WEIGHT_RESULT_OK)
     {
         return 1;
     }
-    return 0;
-}
-
-/* Requirement 2.4: a change above 5 g is implausible only outside a window. */
-static int test_change_outside_intake_window(void)
-{
-    weight_calibration_t calibration = {0, 1000.0F};
-    weight_measurement_t measurement = {0, 0.0F};
-
-    set_sample(UINT32_C(30000));
-    if (weight_read(&calibration, false, true, 24.0F, &measurement) !=
-        WEIGHT_RESULT_IMPLAUSIBLE)
-    {
-        return 1;
-    }
-    set_sample(UINT32_C(30000));
-    if (weight_read(&calibration, true, true, 24.0F, &measurement) !=
-        WEIGHT_RESULT_OK)
-    {
-        return 1;
-    }
-    set_sample(UINT32_C(30000));
-    if (weight_read(&calibration, false, true, 25.0F, &measurement) !=
-        WEIGHT_RESULT_OK)
+    if ((!weight_in_range(100.0F)) || (!weight_in_range(-5.0F)) || (!weight_in_range(0.0F)) ||
+        weight_in_range(100.001F) || weight_in_range(-5.001F) || weight_in_range(NAN) ||
+        weight_in_range(INFINITY))
     {
         return 1;
     }
@@ -273,7 +244,7 @@ static int test_conversion_timeout(void)
     set_sample(UINT32_C(1000));
     data_ready = 0;
     started_at_us = now_us;
-    if ((weight_read(&calibration, true, false, 0.0F, &measurement) !=
+    if ((weight_read(&calibration, &measurement) !=
          WEIGHT_RESULT_TIMEOUT) ||
         ((now_us - started_at_us) < INT64_C(200000)) ||
         ((now_us - started_at_us) > INT64_C(210000)))
@@ -290,11 +261,11 @@ static int test_invalid_arguments(void)
     weight_measurement_t measurement = {0, 0.0F};
 
     set_sample(UINT32_C(1000));
-    if ((weight_read(&calibration, true, false, 0.0F, &measurement) !=
+    if ((weight_read(&calibration, &measurement) !=
          WEIGHT_RESULT_INVALID_ARGUMENT) ||
-        (weight_read(NULL, true, false, 0.0F, &measurement) !=
+        (weight_read(NULL, &measurement) !=
          WEIGHT_RESULT_INVALID_ARGUMENT) ||
-        (weight_read(&calibration, true, false, 0.0F, NULL) !=
+        (weight_read(&calibration, NULL) !=
          WEIGHT_RESULT_INVALID_ARGUMENT))
     {
         return 1;
@@ -311,7 +282,7 @@ static int test_measure_not_initialized(void)
     int32_t mean_counts = 42;
 
     set_sample(UINT32_C(1000));
-    if ((weight_measure(&calibration, true, false, 0.0F, &measurement) !=
+    if ((weight_measure(&calibration, &measurement) !=
          WEIGHT_MEASURE_NOT_INITIALIZED) ||
         (weight_measure_raw_mean(&mean_counts) != WEIGHT_RESULT_NOT_INITIALIZED) ||
         (mean_counts != 42) || (rising_edges != 0U))
@@ -329,7 +300,7 @@ static int test_measure_first_read_valid(void)
     weight_measurement_t measurement = {0, 0.0F};
 
     set_samples(samples, 2U);
-    if ((weight_measure(&calibration, true, false, 0.0F, &measurement) !=
+    if ((weight_measure(&calibration, &measurement) !=
          WEIGHT_MEASURE_OK) ||
         (measurement.grams != 20.0F) || (sensor_reads != 1U))
     {
@@ -347,7 +318,7 @@ static int test_measure_first_retry_valid(void)
     weight_measurement_t measurement = {0, 0.0F};
 
     set_samples(samples, 3U);
-    if ((weight_measure(&calibration, true, false, 0.0F, &measurement) !=
+    if ((weight_measure(&calibration, &measurement) !=
          WEIGHT_MEASURE_OK) ||
         (measurement.grams != 21.0F) || (sensor_reads != 2U))
     {
@@ -359,13 +330,13 @@ static int test_measure_first_retry_valid(void)
 /* Requirement 2.5: two faulty reads, the second repetition is valid. */
 static int test_measure_second_retry_valid(void)
 {
-    static const uint32_t samples[] = {SAMPLE_NOT_READY, UINT32_C(150000),
+    static const uint32_t samples[] = {SAMPLE_NOT_READY, UINT32_C(0x00800000),
                                        UINT32_C(22000), UINT32_C(30000)};
     weight_calibration_t calibration = {0, 1000.0F};
     weight_measurement_t measurement = {0, 0.0F};
 
     set_samples(samples, 4U);
-    if ((weight_measure(&calibration, true, false, 0.0F, &measurement) !=
+    if ((weight_measure(&calibration, &measurement) !=
          WEIGHT_MEASURE_OK) ||
         (measurement.grams != 22.0F) || (sensor_reads != 3U))
     {
@@ -375,18 +346,18 @@ static int test_measure_second_retry_valid(void)
 }
 
 /*
- * Requirement 2.5: three faulty reads (limit value, timeout, out of range)
+ * Requirement 2.5: three faulty reads (limit value, timeout, limit value)
  * are a sensor fault; no fourth read is made and the result is not written.
  */
 static int test_measure_three_faulty_reads(void)
 {
     static const uint32_t samples[] = {UINT32_C(0x00800000), SAMPLE_NOT_READY,
-                                       UINT32_C(150000), UINT32_C(23000)};
+                                       UINT32_C(0x007FFFFF), UINT32_C(23000)};
     weight_calibration_t calibration = {0, 1000.0F};
     weight_measurement_t measurement = {7, 7.0F};
 
     set_samples(samples, 4U);
-    if ((weight_measure(&calibration, true, false, 0.0F, &measurement) !=
+    if ((weight_measure(&calibration, &measurement) !=
          WEIGHT_MEASURE_SENSOR_FAULT) ||
         (sensor_reads != 3U) || (measurement.raw_counts != 7) ||
         (measurement.grams != 7.0F))
@@ -406,7 +377,7 @@ static int test_measure_three_timeouts(void)
     int64_t started_at_us = now_us;
 
     set_samples(samples, 4U);
-    if ((weight_measure(&calibration, true, false, 0.0F, &measurement) !=
+    if ((weight_measure(&calibration, &measurement) !=
          WEIGHT_MEASURE_SENSOR_FAULT) ||
         (sensor_reads != 3U) || (rising_edges != 0U) ||
         ((now_us - started_at_us) < (3 * CONVERSION_TIMEOUT_US)))
@@ -416,28 +387,55 @@ static int test_measure_three_timeouts(void)
     return 0;
 }
 
-/*
- * Requirements 2.4 and 2.5: a lasting change above 5 g outside an intake
- * window is a sensor fault; the same weights inside a window are valid.
- */
-static int test_measure_change_outside_intake_window(void)
+/* Requirement 2.3 on the stable weight: weight_measure_stable(). */
+static int test_measure_stable(void)
 {
-    static const uint32_t samples[] = {UINT32_C(30000), UINT32_C(30000),
-                                       UINT32_C(30000)};
+    static const uint32_t stable[] = {UINT32_C(20000), UINT32_C(20010), UINT32_C(20000),
+                                      UINT32_C(20020), UINT32_C(20010), UINT32_C(30000)};
+    static const uint32_t unsteady[] = {UINT32_C(20000), UINT32_C(21000), UINT32_C(20000),
+                                        UINT32_C(21000), UINT32_C(20000), UINT32_C(21000)};
+    static const uint32_t heavy[] = {UINT32_C(150000), UINT32_C(150000), UINT32_C(150000),
+                                     UINT32_C(150000), UINT32_C(150000)};
+    static const uint32_t faulty[] = {UINT32_C(20000), UINT32_C(0x007FFFFF),
+                                      UINT32_C(0x007FFFFF), UINT32_C(0x007FFFFF),
+                                      UINT32_C(20000)};
     weight_calibration_t calibration = {0, 1000.0F};
-    weight_measurement_t measurement = {0, 0.0F};
+    weight_measurement_t measurement = {7, 7.0F};
 
-    set_samples(samples, 3U);
-    if ((weight_measure(&calibration, false, true, 24.0F, &measurement) !=
-         WEIGHT_MEASURE_SENSOR_FAULT) ||
-        (sensor_reads != 3U))
+    /* Five samples within 0.04 g: the mean, after exactly five reads. */
+    set_samples(stable, 6U);
+    if ((weight_measure_stable(&calibration, 20U, &measurement) != WEIGHT_MEASURE_OK) ||
+        (fabsf(measurement.grams - 20.008F) > 0.0001F) || (sensor_reads != 5U))
     {
         return 1;
     }
-    set_samples(samples, 3U);
-    if ((weight_measure(&calibration, true, true, 24.0F, &measurement) !=
-         WEIGHT_MEASURE_OK) ||
-        (measurement.grams != 30.0F) || (sensor_reads != 1U))
+    /* Never stable within the allowed number of measurements. */
+    measurement.grams = 7.0F;
+    set_samples(unsteady, 6U);
+    if ((weight_measure_stable(&calibration, 6U, &measurement) !=
+         WEIGHT_MEASURE_SENSOR_FAULT) ||
+        (measurement.grams != 7.0F) || (sensor_reads != 6U))
+    {
+        return 1;
+    }
+    /* Stable, but above 100 g. */
+    set_samples(heavy, 5U);
+    if ((weight_measure_stable(&calibration, 20U, &measurement) !=
+         WEIGHT_MEASURE_SENSOR_FAULT) ||
+        (measurement.grams != 7.0F))
+    {
+        return 1;
+    }
+    /* A sensor fault (three limit values) ends the measurement at once. */
+    set_samples(faulty, 5U);
+    if ((weight_measure_stable(&calibration, 20U, &measurement) !=
+         WEIGHT_MEASURE_SENSOR_FAULT) ||
+        (sensor_reads != 4U))
+    {
+        return 1;
+    }
+    if ((weight_measure_stable(NULL, 20U, &measurement) != WEIGHT_MEASURE_INVALID_ARGUMENT) ||
+        (weight_measure_stable(&calibration, 20U, NULL) != WEIGHT_MEASURE_INVALID_ARGUMENT))
     {
         return 1;
     }
@@ -452,11 +450,11 @@ static int test_measure_invalid_arguments(void)
     weight_measurement_t measurement = {0, 0.0F};
 
     set_sample(UINT32_C(1000));
-    if ((weight_measure(NULL, true, false, 0.0F, &measurement) !=
+    if ((weight_measure(NULL, &measurement) !=
          WEIGHT_MEASURE_INVALID_ARGUMENT) ||
-        (weight_measure(&calibration, true, false, 0.0F, NULL) !=
+        (weight_measure(&calibration, NULL) !=
          WEIGHT_MEASURE_INVALID_ARGUMENT) ||
-        (weight_measure(&zero_factor, true, false, 0.0F, &measurement) !=
+        (weight_measure(&zero_factor, &measurement) !=
          WEIGHT_MEASURE_INVALID_ARGUMENT) ||
         (rising_edges != 0U) || (sensor_reads != 0U))
     {
@@ -540,7 +538,7 @@ static int test_calibration_constant(void)
     weight_measurement_t measurement = {0, 0.0F};
 
     set_sample(UINT32_C(132450));
-    if ((weight_read(&calibration, true, false, 0.0F, &measurement) !=
+    if ((weight_read(&calibration, &measurement) !=
          WEIGHT_RESULT_OK) ||
         (fabsf(measurement.grams - 7.5F) > 0.0001F))
     {
@@ -661,7 +659,6 @@ int main(void)
         (test_negative_raw_value() != 0) ||
         (test_limit_values_are_faulty() != 0) ||
         (test_weight_range() != 0) ||
-        (test_change_outside_intake_window() != 0) ||
         (test_conversion_timeout() != 0) ||
         (test_invalid_arguments() != 0) ||
         (test_measure_first_read_valid() != 0) ||
@@ -669,7 +666,7 @@ int main(void)
         (test_measure_second_retry_valid() != 0) ||
         (test_measure_three_faulty_reads() != 0) ||
         (test_measure_three_timeouts() != 0) ||
-        (test_measure_change_outside_intake_window() != 0) ||
+        (test_measure_stable() != 0) ||
         (test_measure_invalid_arguments() != 0) ||
         (test_tare_is_mean_of_ten_samples() != 0) ||
         (test_tare_aborts_on_faulty_sample() != 0) ||

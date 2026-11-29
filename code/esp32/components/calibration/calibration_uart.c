@@ -10,16 +10,24 @@
 #include "serial_line_uart.h"
 
 /*
- * One calibrated measurement for the control step. The intake window is
- * treated as active, so placing or removing the reference weight is not
- * rejected by the 5 g rule.
+ * Measurements for the stable control weight: the stability window needs 5;
+ * 20 measurements (about 2 s at the HX711 rate) allow for short unrest.
+ */
+#define CALIBRATION_CONTROL_MAX_MEASUREMENTS 20U
+
+/*
+ * Control measurement with the new calibration: a stable weight within
+ * -5 g to 100 g (weight_measure_stable()); otherwise the dialog reports a
+ * failed control measurement. Placing or removing the reference weight is
+ * not subject to the 5 g rule (no intake schedule during commissioning).
  * Design Document, Chapter 2, Section 2.1, and Chapter 6, Section 6.1,
- * Requirements 2.4 and 2.8.
+ * Requirements 2.3 and 2.8.
  */
 static weight_measure_status_t control_measure(const weight_calibration_t *calibration,
                                                weight_measurement_t *measurement)
 {
-    return weight_measure(calibration, true, false, 0.0F, measurement);
+    return weight_measure_stable(calibration, CALIBRATION_CONTROL_MAX_MEASUREMENTS,
+                                 measurement);
 }
 
 /*

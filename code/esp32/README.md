@@ -85,9 +85,12 @@ Priorities in `main/app_tasks.h`: "high" = 5, "medium" = 4, "low" = 2.
   1 s, so a stable weight (5 measurements) is available after about 5 s. The
   timer callback runs in the esp_timer task (`ESP_TIMER_TASK`), not in an
   interrupt.
-- Each cycle: `weight_measure()` (with the two retries of Requirement 2.5),
-  then `components/weight_monitor` (stability window, sensor-fault state,
-  reference for the 5 g check).
+- Each cycle: `weight_measure()` (timeout and limit values of a single
+  sample, with the two retries of Requirement 2.5), then
+  `components/weight_monitor` (stability window; range and 5 g checks on the
+  stable weight, confirmed with two further stable weights; sensor-fault
+  state; 60 s without a stable weight = sensor fault). See
+  `components/weight/README.md`, "Interpretation of Requirements 2.3 to 2.5".
 - Sensor fault: `LED_STATUS_FAULT_FLASH`, measurement only every 10 s, the
   stable-weight mailbox is emptied. Valid values again: `LED_STATUS_OFF` until
   the dose evaluation sets the LED, and the log line "Sensor recovered:
@@ -101,16 +104,16 @@ Priorities in `main/app_tasks.h`: "high" = 5, "medium" = 4, "low" = 2.
   weight is delivered during a sensor fault.
 - Weights are never logged (Requirement 4.4).
 
-The intake window for the 5 g change check (Requirement 2.4) comes from the
+The intake window for the 5 g change check of the stable weight
+(Requirement 2.4) comes from the
 ESP32 clock (`components/wall_clock`,
 `wall_clock_service_intake_window_active()`). Without a valid time (state
 "no time", Requirement 3.3), without a registered table of expected weights,
 or after the day end it is "outside an intake window" (fail closed).
 
-**Until the time is set from the STARTUP message (task 18) and the table is
-registered after the filling check (task 21), every weight change above 5 g
-counts as a sensor fault.** A real removal therefore causes a 10 s sensor
-fault; afterwards the new weight is accepted.
+Without a registered table every stable change above 5 g outside a window
+counts as implausible (sensor fault after confirmation); short forces while
+a tablet is taken out do not.
 
 Not yet implemented: dose evaluation (`dosing_evaluate()`, which also queues
 the RESULT reports) and the BLE thread that sends the buffered reports

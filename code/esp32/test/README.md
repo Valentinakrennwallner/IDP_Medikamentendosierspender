@@ -2,8 +2,10 @@
 
 `weight_test.c` checks the HX711 driver (`components/weight`) against mocked
 ESP-IDF GPIO, timer, and FreeRTOS headers in `mocks/`: the 25-pulse read,
-24-bit sign decoding, the 24-bit limit values, the -5 g to 100 g range, the
-5 g change limit outside an intake window, the 200 ms conversion timeout, the
+24-bit sign decoding, the 24-bit limit values, single samples outside
+-5 g to 100 g accepted by `weight_read()` and the limits of
+`weight_in_range()` (both included, NaN and infinity rejected), the 200 ms
+conversion timeout, the
 10-sample raw mean and tare (abort on a faulty sample, truncation towards
 zero for negative values, not initialised, missing argument), the 17660 counts/g
 calibration constant, and the 5-sample stability window (0.04 g spread,
@@ -13,9 +15,11 @@ read (a conversion can also never become ready, which makes the read time
 out); the raw mean and tare tests use the same queue.
 For `weight_measure()` the tests cover a valid first read, a valid first or
 second repetition, three faulty reads (sensor fault, no fourth read, result
-not written), a lasting change above 5 g outside an intake window, and
-argument and initialisation errors that must not read the sensor
-(Requirement 2.5).
+not written), and argument and initialisation errors that must not read the
+sensor (Requirement 2.5). `weight_measure_stable()` is checked with a stable
+weight after exactly five reads, a weight that never becomes stable, a
+stable weight above 100 g, a sensor fault that ends the measurement and
+missing arguments (Requirements 2.3, 2.8).
 It is built and run by the host CMake project in `../raspberry-pi`
 (`weight_tests`), like the heartbeat client tests.
 
@@ -30,12 +34,19 @@ by the host CMake project in `../raspberry-pi` (`sensor_fault_tests`).
 `weight_monitor_test.c` checks the per-cycle logic of the weight-measurement
 thread (`components/weight_monitor`) with injected measurement results and an
 injected millisecond clock: a stable weight only after 5 consistent
-measurements, a short outlier, the last plausible measurement as reference of
-the 5 g check, a sensor fault that asks once for the flashing red LED and the
-fault report and drops the reference, the 10 s recheck, the recovery signalled once and
-the LED switched off on resume, with 5 fresh measurements needed for the next stable weight, a
-second fault reported again, programming errors handled as a fault, and
-missing arguments (Requirements 2.4 to 2.7). `weight.c` is linked for the
+measurements, a short outlier, the case of the task 21 hardware test (single
+samples far outside the limits while a coin is taken out, then a stable
+weight 2.3 g lower: no fault), a stable change above 5 g outside a window
+(fault only with the third implausible stable weight; exactly 5 g and any
+change inside a window accepted), the restart of the implausible count, a
+stable weight outside -5 g to 100 g, a sensor fault that asks once for the
+flashing red LED and the fault report and drops the reference, the 10 s
+recheck, the recovery signalled once with 5 fresh measurements needed for
+the next stable weight (accepted without reference), a second fault reported
+again, no stable weight for 60 s (fault once, measuring every cycle, ended
+by the first stable weight) and the 60 s counted from the last stable
+weight, programming errors handled as a fault, and missing arguments
+(Requirements 2.3 to 2.7). `weight.c` is linked for the
 stability window only; its HX711 functions are link-only stubs that abort if
 called. It is built and run by the host CMake project in `../raspberry-pi`
 (`weight_monitor_tests`). The FreeRTOS task (`main/weight_task.c`) and

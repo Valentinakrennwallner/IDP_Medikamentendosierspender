@@ -59,7 +59,7 @@ typedef struct
     weight_result_t (*measure_raw_mean)(int32_t *mean_counts);
     persistence_result_t (*save)(const weight_calibration_t *calibration);
     persistence_result_t (*load)(weight_calibration_t *calibration);
-    /* One calibrated measurement (intake window treated as active). */
+    /* Control measurement: stable weight within -5 g to 100 g. */
     weight_measure_status_t (*measure)(const weight_calibration_t *calibration,
                                        weight_measurement_t *measurement);
 } calibration_io_t;

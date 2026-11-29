@@ -61,8 +61,11 @@ evaluation anyway (Requirement 2.8), so waiting is safe.
 6. `persistence_calibration_save()`, then `persistence_calibration_load()`.
    The reloaded values must match (same tare, factor within the storage
    resolution of 0.001 count per gram). Then one control measurement with
-   `weight_measure()` using the reloaded calibration (intake window treated
-   as active, so the 5 g rule does not reject the reference weight).
+   the reloaded calibration: `weight_measure_stable()` (a stable weight
+   within -5 g to 100 g, at most 20 measurements, no 5 g rule). The control
+   measurement runs after saving, so it reports a wrong factor but does not
+   prevent saving it; before saving, the factor itself is checked (1 g to
+   100 g reference, raw difference, storable factor).
 
 Results: `CALIBRATION_OK`, `CANCELLED`, `SENSOR_FAULT` (nothing saved, or
 saved but the control measurement failed), `INVALID_FACTOR`,

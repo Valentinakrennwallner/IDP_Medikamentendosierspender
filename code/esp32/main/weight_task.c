@@ -2,10 +2,12 @@
  * Weight-measurement thread of the ESP32 (task 21, measurement part).
  *
  * A periodic esp_timer only notifies the thread (Design Document, Chapter 2,
- * Section 2.3); the thread measures with weight_measure(), passes the
- * result to weight_monitor (stability window, sensor-fault state, 5 g
- * reference) and publishes each new stable weight in a one-element mailbox
- * queue for the dose evaluation.
+ * Section 2.3); the thread measures with weight_measure() (electrical
+ * checks of single samples), passes the result to weight_monitor
+ * (stability window, range and 5 g checks on the stable weight,
+ * sensor-fault state, 60 s without a stable weight) and publishes each new
+ * plausible stable weight in a one-element mailbox queue for the dose
+ * evaluation.
  *
  * The esp_timer callback runs in the esp_timer task (ESP_TIMER_TASK), not
  * in an interrupt; it does nothing but notify, as Section 2.3 requires of
@@ -49,12 +51,12 @@ static TaskHandle_t weight_task_handle = NULL;
 static esp_timer_handle_t period_timer = NULL;
 
 /*
- * Whether an intake window is active, for the 5 g change check of
- * weight_measure(): asks the ESP32 clock with the registered table of
- * expected weights. Without a valid time ("no time", Requirement 3.3),
- * without a registered table or after the day end the result is "no
- * window" (fail closed), so every weight change above 5 g counts as a
- * sensor fault. Design Document, Chapter 6, Section 6.1, Requirements 2.4,
+ * Whether an intake window is active, for the 5 g change check of the
+ * stable weight in weight_monitor: asks the ESP32 clock with the registered
+ * table of expected weights. Without a valid time ("no time", Requirement
+ * 3.3), without a registered table or after the day end the result is "no
+ * window" (fail closed), so every stable change above 5 g counts as
+ * implausible. Design Document, Chapter 6, Section 6.1, Requirements 2.4,
  * 2.11 and 3.3.
  */
 static bool weight_task_intake_window_active(void)
@@ -65,12 +67,24 @@ static bool weight_task_intake_window_active(void)
 /*
  * Report the start of a sensor fault to the Raspberry Pi: queue a FAULT
  * report (REPORT_STATUS_SENSOR_FAULT, active) in the report buffer, which
- * sends it now or after the reconnect, and log it without health data.
- * Design Document, Chapter 6, Section 6.1, Requirements 2.6 and 3.2.
+ * sends it now or after the reconnect, and log it without health data. The
+ * log names how the sensor is rechecked: every 10 s (Requirement 2.7), or
+ * every cycle until a stable weight after 60 s without one.
+ * Design Document, Chapter 6, Section 6.1, Requirements 2.6, 2.7 and 3.2.
  */
-static void weight_task_report_sensor_fault(void)
+static void weight_task_report_sensor_fault(bool no_stable_weight)
 {
-    ESP_LOGW(WEIGHT_TASK_LOG_TAG, "Sensor fault: evaluation suspended, rechecking every 10 s");
+    if (no_stable_weight)
+    {
+        ESP_LOGW(WEIGHT_TASK_LOG_TAG,
+                 "Sensor fault: no stable weight for 60 s, evaluation suspended, "
+                 "rechecking every 1 s until a stable weight");
+    }
+    else
+    {
+        ESP_LOGW(WEIGHT_TASK_LOG_TAG,
+                 "Sensor fault: evaluation suspended, rechecking every 10 s");
+    }
     if (!report_buffer_service_push_fault(REPORT_STATUS_SENSOR_FAULT, REPORT_FAULT_ACTIVE))
     {
         ESP_LOGE(WEIGHT_TASK_LOG_TAG, "Sensor fault report could not be queued");
@@ -134,7 +148,7 @@ static void weight_task_timer_callback(void *argument)
  * LED, report a new fault and publish a new stable weight. When a fault
  * starts the mailbox is emptied so no weight from before the fault is used.
  * Design Document, Chapter 3 (ESP32 flowchart), and Chapter 6, Section 6.1,
- * Requirements 2.4 to 2.7.
+ * Requirements 2.3 to 2.7.
  */
 static void weight_task_cycle(uint64_t now_ms)
 {
@@ -142,18 +156,15 @@ static void weight_task_cycle(uint64_t now_ms)
     weight_monitor_output_t output;
     weight_measure_status_t status;
     weight_task_sample_t sample;
-    float previous_weight_grams = 0.0F;
-    bool has_previous;
 
     if (!weight_monitor_measurement_due(&task_monitor, now_ms))
     {
         return;
     }
 
-    has_previous = weight_monitor_previous_weight(&task_monitor, &previous_weight_grams);
-    status = weight_measure(&task_calibration, weight_task_intake_window_active(),
-                            has_previous, previous_weight_grams, &measurement);
-    if (!weight_monitor_process(&task_monitor, status, &measurement, now_ms, &output))
+    status = weight_measure(&task_calibration, &measurement);
+    if (!weight_monitor_process(&task_monitor, status, &measurement,
+                                weight_task_intake_window_active(), now_ms, &output))
     {
         return;
     }
@@ -161,7 +172,7 @@ static void weight_task_cycle(uint64_t now_ms)
     if (output.report_sensor_fault)
     {
         (void)xQueueReset(stable_weight_mailbox);
-        weight_task_report_sensor_fault();
+        weight_task_report_sensor_fault(output.fault_no_stable_weight);
     }
     if (output.sensor_recovered)
     {

@@ -83,31 +83,50 @@ typedef struct
 weight_result_t weight_init(void);
 
 /*
- * Read, calibrate, and check one HX711 measurement. Call serially from the
- * weight-measurement task; sensor readiness times out after 200 ms.
+ * Read and calibrate one HX711 sample. Call serially from the
+ * weight-measurement task; sensor readiness times out after 200 ms. Only
+ * the electrical faults of the sample are checked (timeout, 24-bit limit
+ * values, non-finite result); the range (Requirement 2.3) and the 5 g
+ * change (Requirement 2.4) are checked on the stable weight
+ * (weight_in_range(), components/weight_monitor).
  * Design Document, Chapter 2, Sections 2.1 and 2.3, and Chapter 6,
- * Section 6.1, Requirements 2.1-2.4.
+ * Section 6.1, Requirements 2.1 and 2.2.
  */
 weight_result_t weight_read(const weight_calibration_t *calibration,
-                            bool intake_window_active,
-                            bool has_previous_measurement,
-                            float previous_weight_grams,
                             weight_measurement_t *measurement);
 
 /*
  * Take one measurement with weight_read(). A faulty read (timeout, HX711
- * limit value, or implausible weight) is repeated up to two more times; a
- * sensor fault is reported only if both repeated reads are faulty as well.
+ * limit value) is repeated up to two more times; a sensor fault is
+ * reported only if both repeated reads are faulty as well.
  * Invalid arguments and a missing initialisation are not retried.
  * *measurement is written only when WEIGHT_MEASURE_OK is returned.
  * Design Document, Chapter 2, Section 2.1, Chapter 4, Section 4.1
  * (Hazard 2), and Chapter 6, Section 6.1, Requirement 2.5.
  */
 weight_measure_status_t weight_measure(const weight_calibration_t *calibration,
-                                       bool intake_window_active,
-                                       bool has_previous_measurement,
-                                       float previous_weight_grams,
                                        weight_measurement_t *measurement);
+
+/*
+ * True if the weight is finite and lies within WEIGHT_MINIMUM_GRAMS to
+ * WEIGHT_MAXIMUM_GRAMS (both included). Applied to stable weights.
+ * Design Document, Chapter 6, Section 6.1, Requirement 2.3.
+ */
+bool weight_in_range(float weight_grams);
+
+/*
+ * Measure until a stable weight is available (at most max_measurements
+ * calls of weight_measure()) and check its range. WEIGHT_MEASURE_OK only for
+ * a stable weight within the range (written to *measurement); otherwise
+ * WEIGHT_MEASURE_SENSOR_FAULT (sensor fault, not stable in time, or out of
+ * range) or the argument/initialisation error. Used for the control
+ * measurement of the commissioning calibration.
+ * Design Document, Chapter 2, Section 2.1, and Chapter 6, Section 6.1,
+ * Requirements 2.3, 2.5 and 2.8.
+ */
+weight_measure_status_t weight_measure_stable(const weight_calibration_t *calibration,
+                                              uint32_t max_measurements,
+                                              weight_measurement_t *measurement);
 
 /*
  * Measure the mean of WEIGHT_RAW_MEAN_SAMPLE_COUNT raw HX711 samples (no

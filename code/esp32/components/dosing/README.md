@@ -29,6 +29,14 @@ Inputs are seconds since local midnight and weights in milligrams. The caller
 converts the HX711 reading (grams) and the received Unix time accordingly and
 only passes plausible measurements (Requirement 2).
 
+## Deviations from the Design Document
+
+- Function names (names only, behaviour as specified): Chapter 2,
+  Section 2.1 names `table_create()` and `dose_evaluate()`; the
+  implementation uses `dosing_table_create()` and `dosing_evaluate()`, with
+  the prefix of the dosing component like all its functions. The functions
+  were not renamed.
+
 ## Assumptions not fixed in the Design Document
 
 - Tolerance for "corresponds to": `DOSING_TOLERANCE_MILLIGRAMS` = 50 mg,

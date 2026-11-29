@@ -62,3 +62,4 @@ The LLM prompts below were used with auto-selected Github Copilot standard model
 - Record the sensor fault on coin removal (raw-sample range check with immediate retries) as an open issue with analysis and planned fix in tasklist, tasks 10, 11 and 21 (Claude Code, Claude Opus 5.5)
 - Remove the temporary hardware test block from app_main.c and mark task 21 as done in tasklist after the hardware test (scenarios 1-3); sensor fault on coin removal stays open under task 10 (Claude Code, Claude Opus 5.5)
 - Update tasklist: tasks 12, 14 and 16 done on the ESP32 (hardware-tested, end-to-end test with Pi pending), task 13 done after a check against the Design Document (name deviation dosing_table_create documented), summary updated (Claude Code, Claude Opus 5.5)
+- Document the function-name deviations (table_create -> dosing_table_create, dose_evaluate -> dosing_evaluate) in the dosing README (Claude Code, Claude Opus 5.5)

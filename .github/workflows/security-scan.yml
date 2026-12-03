@@ -34,7 +34,10 @@ jobs:
       # local runs; the IDF image only ships an older one
       - name: Build cppcheck 2.19.0
         run: |
-          git clone --quiet --depth 1 --branch 2.19.0 https://github.com/danmar/cppcheck.git /tmp/cppcheck
+          # cmake/g++ of the image are only on PATH after export.sh, so
+          # install the system ones for this build
+          apt-get update -qq && apt-get install -y -qq cmake g++ make python3 > /dev/null
+          git -c advice.detachedHead=false clone --quiet --depth 1 --branch 2.19.0 https://github.com/danmar/cppcheck.git /tmp/cppcheck
           cmake -S /tmp/cppcheck -B /tmp/cppcheck/build -DCMAKE_BUILD_TYPE=Release -DUSE_MATCHCOMPILER=On > /dev/null
           cmake --build /tmp/cppcheck/build -j "$(nproc)" > /dev/null
           cmake --install /tmp/cppcheck/build > /dev/null

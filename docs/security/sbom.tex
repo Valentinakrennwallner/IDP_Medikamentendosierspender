@@ -23,7 +23,7 @@ libraries pulled in indirectly, e.g.\ by libcurl) and the Ubuntu package
 and version of each library (\texttt{dpkg -S}, \texttt{dpkg-query}). In
 addition, the runtime components that the gateway uses without linking them
 (BlueZ daemon, Linux kernel, NTP client) were read on the Raspberry Pi
-itself. The known vulnerabilities of the packages are determined with grype
+itself (\texttt{bluetoothd --version}, \texttt{uname -r}, \texttt{chronyd --version}). The known vulnerabilities of the packages are determined with grype
 \cite{grype} (version \pigrype), which matches the packages against the
 Ubuntu security data \cite{ubuntucve}.
 
@@ -83,9 +83,9 @@ Gateway (own code) & \texttt{\scriptsize\analysedcommit} & & \texttt{medication\
 \inputrows{generated/pi_sbom.tex}
 \midrule
 \multicolumn{4}{l}{\textit{Runtime components on the Raspberry Pi (not linked)}} \\
-BlueZ (bluetoothd) & \todo{version} & bluez & BLE central role, GATT client over D-Bus \\
-Linux kernel & \todo{version} & linux-raspi & Bluetooth subsystem (HCI, L2CAP, ATT) \\
-NTP client & \todo{name, version} & & System time synchronisation \\
+BlueZ (bluetoothd) & 5.85 & bluez & BLE central role, GATT client over D-Bus \\
+Linux kernel & 7.0.0-1020-raspi & linux-raspi & Bluetooth subsystem (HCI, L2CAP, ATT) \\
+chrony (NTP client) & 4.8 & chrony & System time synchronisation with NTS \\
 Ubuntu Server & 26.04.1 LTS (arm64) & & Operating system \\
 \bottomrule
 \caption{Ubuntu packages loaded by the gateway binary and runtime components}

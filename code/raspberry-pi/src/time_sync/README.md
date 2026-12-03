@@ -6,7 +6,11 @@ immediately at startup, then again after the returned delay. The
 `request_sync` callback must perform an NTP attempt and return only after it
 has completed. `read_synchronized_time` must reject clocks that are not
 confirmed synchronized by the host NTP service. Configure that service and
-provide these callbacks as part of Raspberry Pi deployment.
+provide these callbacks as part of Raspberry Pi deployment. On Ubuntu Server
+26.04 the host NTP service is chrony with NTS-authenticated sources; keep that
+configuration (see the repository README, "Time synchronisation on the
+Raspberry Pi"), because this module does not check whether the time is
+plausible.
 
 After three consecutive failures, `time_sync_step()` reports the unavailable
 time condition through `send_unavailable_alert`, marks operation stopped, and

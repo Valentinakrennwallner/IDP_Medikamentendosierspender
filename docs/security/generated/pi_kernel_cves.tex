@@ -1,155 +1,24 @@
-CVE-2026-72334 & 8.8 & 7.0.0-1023.23 & Bluetooth: ISO: fix malformed ISO\_END/CONT handling \\
-CVE-2026-80914 & 8.8 & 7.0.0-1023.23 & Bluetooth: ISO: fix use-after-free of listener socket in iso\_conn\_ready \\
-CVE-2026-89774 & 8.8 & 7.0.0-1023.23 & Bluetooth: SCO: hold sk properly in sco\_conn\_ready \\
-CVE-2026-90255 & 8.8 & 7.0.0-1023.23 & Bluetooth: hci\_conn: fix the SCO setup context lifetime \\
-CVE-2026-89569 & 8.8 & 7.0.0-1023.23 & Bluetooth: RFCOMM: serialize security confirmation handling \\
-CVE-2026-90256 & 8.8 & 7.0.0-1023.23 & Bluetooth: L2CAP: use proto\_lock for l2cap\_data to fix l2cap\_disconn\_ind \\
-CVE-2026-64557 & 8.8 & 7.0.0-1023.23 & Bluetooth: L2CAP: Fix use-after-free in l2cap\_sock\_new\_connection\_cb() \\
-CVE-2026-74508 & 8.8 & 7.0.0-1023.23 & Bluetooth: HIDP: reject frames without a transaction header \\
-CVE-2026-74537 & 8.8 & 7.0.0-1023.23 & Bluetooth: ISO: hold sk properly in iso\_conn\_ready \\
-CVE-2026-74300 & 8.8 & 7.0.0-1023.23 & Bluetooth: hci: validate codec capability element length \\
-CVE-2026-74540 & 8.8 & 7.0.0-1023.23 & Bluetooth: L2CAP: fix UAF in l2cap\_le\_connect\_rsp \\
-CVE-2026-80692 & 8.8 & 7.0.0-1023.23 & Bluetooth: hci\_sync: hold conn in hci\_connect\_acl/le\_sync() callbacks \\
-CVE-2026-68389 & 8.8 & 7.0.0-1023.23 & Bluetooth: hci\_qca: Clear memdump state on invalid dump size \\
-CVE-2026-74531 & 8.8 & 7.0.0-1023.23 & Bluetooth: hci\_conn: hold conn reference in abort\_conn\_sync() \\
-CVE-2026-74509 & 8.8 & 7.0.0-1023.23 & Bluetooth: hci\_sync: Fix advertising data UAFs \\
-CVE-2026-74541 & 8.8 & 7.0.0-1023.23 & Bluetooth: ISO: clear iso\_data always when detaching conn from hcon \\
-CVE-2026-68393 & 8.8 & 7.0.0-1023.23 & Bluetooth: hci\_sync: extend conn\_hash lookup critical sections \\
-CVE-2026-74534 & 8.8 & 7.0.0-1023.23 & Bluetooth: ISO: fix refcounting of iso\_conn \\
-CVE-2026-74530 & 8.8 & 7.0.0-1023.23 & Bluetooth: hci\_sync: hold conn in hci\_connect\_big\_sync() callback \\
-CVE-2026-74535 & 8.8 & 7.0.0-1023.23 & Bluetooth: ISO: avoid deadlocks in iso\_sock\_timeout \\
-CVE-2026-74538 & 8.8 & 7.0.0-1023.23 & Bluetooth: ISO: lock sk in iso\_connect\_ind \\
-CVE-2026-74533 & 8.8 & 7.0.0-1023.23 & Bluetooth: ISO: fix race of kfree vs kref\_get\_unless\_zero \\
-CVE-2026-80683 & 8.8 & 7.0.0-1023.23 & Bluetooth: SCO: give the socket its own sco\_conn reference \\
-CVE-2026-80721 & 8.8 & 7.0.0-1023.23 & Bluetooth: ISO: ensure no dangling hcon references in iso\_conn \\
-CVE-2026-68390 & 8.8 & 7.0.0-1023.23 & Bluetooth: hci\_sync: hold hdev->lock for hci\_conn\_params lookups \\
 CVE-2026-99794 & 8.3 & not fixed & Bluetooth: L2CAP: Reject signalling responses in invalid states \\
 CVE-2020-26560 & 8.1 & not fixed & Bluetooth Mesh Provisioning in the Bluetooth Mesh profile 1.0 and 1.0.1 may ... \\
-CVE-2026-89999 & 8.1 & 7.0.0-1023.23 & In the Linux kernel, the following vulnerability has been resolved: HID: wacom: ... \\
 CVE-2026-99793 & 8.1 & not fixed & Bluetooth: L2CAP: Only accept connection responses to outstanding requests \\
-CVE-2026-89583 & 8.1 & 7.0.0-1023.23 & Bluetooth: eir: Fix OOB read in eir\_get\_service\_data() \\
 CVE-2026-139082 & 8.0 & not fixed & Bluetooth: L2CAP: hold conn->lock for \_\_l2cap\_ecred\_conn\_rsp\_defer \\
 CVE-2026-139377 & 8.0 & not fixed & Bluetooth: ISO: Hold the listener during disconnect notification \\
-CVE-2026-90092 & 8.0 & 7.0.0-1023.23 & Bluetooth: L2CAP: reject accept queue add unless BT\_LISTEN \\
-CVE-2026-74539 & 8.0 & 7.0.0-1023.23 & Bluetooth: ISO: lock sk in iso\_sock\_getname \\
-CVE-2026-74528 & 8.0 & 7.0.0-1023.23 & Bluetooth: hci\_sync: hold conn in hci\_past\_sync() callback \\
 CVE-2026-139085 & 7.8 & not fixed & Bluetooth: L2CAP: fix race condition in l2cap\_sock\_shutdown() \\
-CVE-2026-90093 & 7.8 & 7.0.0-1023.23 & Bluetooth: L2CAP: access chan->conn safely in get/setsockopt \\
-CVE-2026-72335 & 7.8 & 7.0.0-1023.23 & Bluetooth: MGMT: Fix adv monitor add failure cleanup \\
-CVE-2026-68479 & 7.8 & 7.0.0-1023.23 & Bluetooth: btrtl: validate firmware patch bounds \\
 CVE-2026-99239 & 7.8 & not fixed & Bluetooth: L2CAP: refuse \_\_l2cap\_chan\_add if chan already has conn \\
-CVE-2026-99012 & 7.8 & 7.0.0-1023.23 & Bluetooth: ISO: Serialize concurrent connect calls \\
-CVE-2026-99013 & 7.8 & 7.0.0-1023.23 & Bluetooth: ISO: Reject concurrent BIS listener setup \\
-CVE-2026-99014 & 7.8 & 7.0.0-1023.23 & Bluetooth: hci\_sync: Fix command skb lifetime during scan setup \\
-CVE-2026-74510 & 7.8 & 7.0.0-1023.23 & Bluetooth: mgmt: fix UAF in pair command cancellation \\
-CVE-2026-68391 & 7.8 & 7.0.0-1023.23 & Bluetooth: mgmt: hold reference for hci\_conn in mgmt\_pending\_cmds \\
-CVE-2026-68392 & 7.8 & 7.0.0-1023.23 & Bluetooth: mgmt: fix locking in unpair\_device/disconnect\_sync \\
-CVE-2026-74529 & 7.8 & 7.0.0-1023.23 & Bluetooth: hci\_sync: hold conn in hci\_connect\_pa\_sync() callback \\
-CVE-2026-98107 & 7.8 & 7.0.0-1023.23 & Bluetooth: L2CAP: fix out-of-bounds write in l2cap\_ecred\_connect \\
-CVE-2026-64539 & 7.8 & 7.0.0-1023.23 & Bluetooth: eir: Fix stack OOB write when prepending the Flags AD \\
-CVE-2026-68189 & 7.8 & 7.0.0-1023.23 & Bluetooth: hci\_sync: Protect UUID list traversal \\
-CVE-2026-74302 & 7.8 & 7.0.0-1023.23 & Bluetooth: hci\_core: Fix UAF in hci\_unregister\_dev() \\
-CVE-2026-68394 & 7.8 & 7.0.0-1023.23 & Bluetooth: MGMT: revalidate LOAD\_CONN\_PARAM queued update \\
 CVE-2022-25836 & 7.5 & not fixed & Bluetooth® Low Energy Pairing in Bluetooth Core Specification v4.0 through v5.3 ... \\
 CVE-2026-139375 & 7.5 & not fixed & Bluetooth: 6lowpan: Drain RCU readers on registration failure \\
-CVE-2026-99094 & 7.5 & 7.0.0-1023.23 & Bluetooth: btintel\_pcie: fix TX descriptor bounds check \\
-CVE-2026-98108 & 7.5 & 7.0.0-1023.23 & Bluetooth: L2CAP: fix chan mode for LE\_CONN\_REQ + EXT\_FLOWCTL pchan \\
-CVE-2026-98290 & 7.5 & 7.0.0-1023.23 & Bluetooth: RFCOMM: avoid socket lock inversion in listener cleanup \\
-CVE-2026-90089 & 7.1 & 7.0.0-1023.23 & Bluetooth: btnxpuart: Validate the FW dump header length \\
-CVE-2026-74507 & 7.1 & 7.0.0-1023.23 & Bluetooth: HIDP: validate numbered report payloads \\
-CVE-2026-99011 & 7.1 & 7.0.0-1023.23 & Bluetooth: SCO: serialise sco\_conn lifetime against sco\_recv\_scodata() \\
-CVE-2026-64549 & 7.1 & 7.0.0-1023.23 & Bluetooth: bpa10x: avoid OOB read of revision string in bpa10x\_setup() \\
-CVE-2026-98110 & 7.1 & 7.0.0-1023.23 & Bluetooth: btintel: bound firmware ID by TLV length \\
-CVE-2026-98111 & 7.1 & 7.0.0-1023.23 & Bluetooth: btintel: validate version TLV value lengths \\
 CVE-2026-139374 & 7.0 & not fixed & Bluetooth: btmtk: fix skb double free on ISO padding failure \\
-CVE-2026-98456 & 7.0 & 7.0.0-1023.23 & Bluetooth: mgmt: fix race in read\_unconf\_index\_list() \\
-CVE-2026-64573 & 5.5 & 7.0.0-1023.23 & Bluetooth: qca: fix NVM tag length underflow in TLV parser \\
-CVE-2026-98109 & 4.7 & 7.0.0-1023.23 & Bluetooth: hci\_core: Fix race condition during device registration \\
 CVE-2026-99806 & -- & not fixed & Bluetooth: L2CAP: Reject mode changes on connected channels \\
 CVE-2026-99807 & -- & not fixed & Bluetooth: L2CAP: Reject invalid TxWindow in configuration requests \\
 CVE-2026-99808 & -- & not fixed & Bluetooth: L2CAP: Use default TxWindow for zero socket option \\
-CVE-2026-90087 & -- & 7.0.0-1023.23 & Bluetooth: do not leak an hci\_conn when a second LE connect is rejected \\
-CVE-2026-72337 & -- & 7.0.0-1023.23 & Bluetooth: 6lowpan: avoid untracked enable work \\
-CVE-2026-68188 & -- & 7.0.0-1023.23 & Bluetooth: RFCOMM: Fix session UAF in set\_termios \\
-CVE-2026-90088 & -- & 7.0.0-1023.23 & Bluetooth: RFCOMM: Validate MTU in rfcomm\_apply\_pn() to prevent infinite loop \\
-CVE-2026-98461 & -- & 7.0.0-1023.23 & Bluetooth: hci\_sock: validate event length before filtering \\
-CVE-2026-98602 & -- & 7.0.0-1023.23 & Bluetooth: bnep: fix out-of-bounds reads on short RX/TX frames and control ... \\
 CVE-2026-139379 & -- & not fixed & Bluetooth: hci\_core: Keep RCU protection through LTK filtering \\
 CVE-2026-139380 & -- & not fixed & Bluetooth: 6LoWPAN: Use RCU-safe device list removal \\
-CVE-2026-90090 & -- & 7.0.0-1023.23 & Bluetooth: btmtksdio: Fix out-of-bounds DMA read in the TX path \\
-CVE-2026-90253 & -- & 7.0.0-1023.23 & Bluetooth: MGMT: free the mesh send cancel command when it is cancelled \\
-CVE-2026-97908 & -- & 7.0.0-1023.23 & Bluetooth: btqcomsmd: destroy RPMsg endpoints before freeing hci\_dev \\
-CVE-2026-98247 & -- & 7.0.0-1023.23 & Bluetooth: hci\_codec: validate vendor codec count length \\
-CVE-2026-99008 & -- & 7.0.0-1023.23 & Bluetooth: RFCOMM: Fix NULL tty\_dev dereference in rfcomm\_dev\_shutdown \\
-CVE-2026-99010 & -- & 7.0.0-1023.23 & Bluetooth: RFCOMM: free the skb when the DLC has no owner \\
-CVE-2026-99015 & -- & 7.0.0-1023.23 & Bluetooth: hci\_sock: Serialize dead-device detachment \\
-CVE-2026-90251 & -- & 7.0.0-1023.23 & Bluetooth: MSFT: validate evt\_prefix\_len against the response length \\
-CVE-2026-98458 & -- & 7.0.0-1023.23 & Bluetooth: ISO: release unused CIS holds after channel attach \\
-CVE-2026-98731 & -- & 7.0.0-1023.23 & Bluetooth: btintel\_pcie: fix plen overflow in btintel\_pcie\_recv\_frame() \\
-CVE-2026-68339 & -- & 7.0.0-1023.23 & Bluetooth: btusb: validate Realtek vendor event length \\
-CVE-2026-72333 & -- & 7.0.0-1023.23 & Bluetooth: L2CAP: fix tx ident leak for commands without a response \\
 CVE-2026-139083 & -- & not fixed & Bluetooth: 6lowpan: avoid concurrent peer\_del() in bt\_6lowpan\_disconnect \\
 CVE-2026-139371 & -- & not fixed & Bluetooth: MSFT: Serialize handle map cleanup with event processing \\
 CVE-2026-139372 & -- & not fixed & Bluetooth: btintel: Zero version data before parsing TLVs \\
 CVE-2026-139373 & -- & not fixed & Bluetooth: hci\_sync: Protect IRK identity reads with RCU \\
 CVE-2026-139376 & -- & not fixed & Bluetooth: msft: Lock failed probe cleanup against feature readers \\
 CVE-2026-139378 & -- & not fixed & Bluetooth: hci\_sync: Serialize devcoredump reset during device open \\
-CVE-2026-72336 & -- & 7.0.0-1023.23 & Bluetooth: 6lowpan: hold L2CAP conn across debugfs control \\
-CVE-2026-80761 & -- & 7.0.0-1023.23 & Bluetooth: ISO: zero the sockaddr before returning it in getname \\
-CVE-2026-90254 & -- & 7.0.0-1023.23 & Bluetooth: hci\_sync: free the advertising instance on the failure and cancel ... \\
-CVE-2026-93247 & -- & 7.0.0-1023.23 & Bluetooth: mgmt: fix 'hdev->discovery.uuids' NULL dereference \\
-CVE-2026-98296 & -- & 7.0.0-1023.23 & Bluetooth: btintel\_pcie: validate TX skb length in send\_sync \\
-CVE-2026-98462 & -- & 7.0.0-1023.23 & Bluetooth: hci\_conn: fix CIS hold ownership on reuse \\
-CVE-2026-98601 & -- & 7.0.0-1023.23 & Bluetooth: btintel\_pcie: validate device-supplied DMA indices \\
-CVE-2026-99091 & -- & 7.0.0-1023.23 & Bluetooth: MGMT: Fix status of pending commands flushed on power off \\
-CVE-2026-90257 & -- & 7.0.0-1023.23 & Bluetooth: virtio\_bt: avoid OOB read of build info string \\
 CVE-2026-139381 & -- & not fixed & Bluetooth: L2CAP: hold l2cap\_conn::lock in l2cap\_connect\_cfm() \\
 CVE-2026-99481 & -- & not fixed & Bluetooth: hci\_vhci: Pin module for debugfs file operations \\
-CVE-2026-97907 & -- & 7.0.0-1023.23 & Bluetooth: btrtl: Don't leak return code when parsing firmware format v2 \\
-CVE-2026-98392 & -- & 7.0.0-1023.23 & Bluetooth: btintel\_pcie: fix tx\_handle bounds off-by-one \\
-CVE-2026-98737 & -- & 7.0.0-1023.23 & Bluetooth: hci\_sync: Fix inquiry cache use-after-free \\
 CVE-2026-139084 & -- & not fixed & Bluetooth: 6lowpan: use l2cap\_chan\_close\_unlocked() \\
-CVE-2026-90252 & -- & 7.0.0-1023.23 & Bluetooth: MGMT: free the HCI command when it is cancelled \\
-CVE-2026-80819 & -- & 7.0.0-1023.23 & Bluetooth: RFCOMM: take rfcomm\_mutex for the deferred setup accept \\
-CVE-2026-98819 & -- & 7.0.0-1023.23 & Bluetooth: btintel: validate DDC record lengths \\
-CVE-2026-98457 & -- & 7.0.0-1023.23 & Bluetooth: L2CAP: validate frame length before control and FCS access \\
-CVE-2026-98297 & -- & 7.0.0-1023.23 & Bluetooth: hci\_core: Fix queuing tx\_work after workqueue is drained \\
-CVE-2026-98734 & -- & 7.0.0-1023.23 & Bluetooth: hci\_core: Serialize SCO and ISO scheduling with teardown \\
-CVE-2026-98455 & -- & 7.0.0-1023.23 & Bluetooth: RFCOMM: fix NULL dereference of dlc->session in RFCOMM\_CONNINFO \\
-CVE-2026-98460 & -- & 7.0.0-1023.23 & Bluetooth: hci\_sock: reject out-of-range OCF values \\
-CVE-2026-98732 & -- & 7.0.0-1023.23 & Bluetooth: btintel: fix buffer over-read in btintel\_hw\_error() \\
-CVE-2026-98735 & -- & 7.0.0-1023.23 & Bluetooth: hci\_core: Serialize ACL scheduling with channel deletion \\
-CVE-2026-98739 & -- & 7.0.0-1023.23 & Bluetooth: RFCOMM: Fix initial port reference race \\
-CVE-2026-98293 & -- & 7.0.0-1023.23 & Bluetooth: ISO: Fix parent socket leak in iso\_conn\_ready() \\
-CVE-2026-80762 & -- & 7.0.0-1023.23 & Bluetooth: hci\_sync: Fix accept list UAF during suspend \\
-CVE-2026-80763 & -- & 7.0.0-1023.23 & Bluetooth: hci\_event: validate LE Set CIG Parameters response \\
-CVE-2026-80764 & -- & 7.0.0-1023.23 & Bluetooth: hci\_event: fix LE list UAF on reset \\
-CVE-2026-89598 & -- & 7.0.0-1023.23 & In the Linux kernel, the following vulnerability has been resolved: fbdev: ... \\
-CVE-2026-93209 & -- & 7.0.0-1023.23 & Bluetooth: hci\_core: use skb\_get() instead of skb\_clone() for req\_skb \\
-CVE-2026-93783 & -- & 7.0.0-1023.23 & Bluetooth: RFCOMM: validate skb length in rfcomm\_recv\_frame \\
-CVE-2026-97408 & -- & 7.0.0-1023.23 & Bluetooth: L2CAP: validate connectionless PSM length \\
-CVE-2026-97977 & -- & 7.0.0-1023.23 & Bluetooth: btusb: Fix UAF of btusb\_data by rx\_work \\
-CVE-2026-98246 & -- & 7.0.0-1023.23 & Bluetooth: hci\_sync: Serialize local codec list cleanup \\
-CVE-2026-98294 & -- & 7.0.0-1023.23 & Bluetooth: hci\_qca: Do not write to the serial port after it is closed \\
-CVE-2026-98632 & -- & 7.0.0-1023.23 & Bluetooth: mgmt: Dequeue pending mesh\_send\_sync entries on cancel \\
-CVE-2026-98738 & -- & 7.0.0-1023.23 & Bluetooth: Serialize SMP remote OOB data access \\
-CVE-2026-98809 & -- & 7.0.0-1023.23 & Bluetooth: hci\_sync: don't drain cmd\_sync backlog on unregister \\
-CVE-2026-98733 & -- & 7.0.0-1023.23 & Bluetooth: hci\_core: Serialize fragmented ISO packet queueing \\
-CVE-2026-98736 & -- & 7.0.0-1023.23 & Bluetooth: hci\_conn: Lock parent access during enhanced SCO setup \\
-CVE-2026-74301 & -- & 7.0.0-1023.23 & Bluetooth: btmtk: fix URB leak in alloc\_mtk\_intr\_urb error path \\
-CVE-2026-74303 & -- & 7.0.0-1023.23 & Bluetooth: hci\_qca: fix NULL pointer dereference in qca\_dmp\_hdr() for ... \\
-CVE-2026-74532 & -- & 7.0.0-1023.23 & Bluetooth: btintel: Validate length before parsing diagnostics TLV \\
-CVE-2026-74536 & -- & 7.0.0-1023.23 & Bluetooth: ISO: fix leaking sk after socket release \\
-CVE-2026-80759 & -- & 7.0.0-1023.23 & Bluetooth: hci\_aml: validate firmware segment lengths \\
-CVE-2026-80760 & -- & 7.0.0-1023.23 & Bluetooth: MGMT: reject HCI\_CMD\_SYNC params\_len above 255 \\
-CVE-2026-93113 & -- & 7.0.0-1023.23 & In the Linux kernel, the following vulnerability has been resolved: clk: qcom: ... \\
-CVE-2026-97975 & -- & 7.0.0-1023.23 & Bluetooth: hci\_sysfs: Fix NULL pointer dereference in device\_del() \\
-CVE-2026-97976 & -- & 7.0.0-1023.23 & Bluetooth: btintel\_pcie: validate packet\_len before skb\_put\_data \\
-CVE-2026-98291 & -- & 7.0.0-1023.23 & Bluetooth: btintel\_pcie: fix off-by-one bounds check in RX submit \\
-CVE-2026-98295 & -- & 7.0.0-1023.23 & Bluetooth: coredump: Quiesce dump work on unregister \\
-CVE-2026-98459 & -- & 7.0.0-1023.23 & Bluetooth: ISO: balance the parent hold in hci\_bind\_bis() \\
-CVE-2026-98730 & -- & 7.0.0-1023.23 & Bluetooth: btintel\_pcie: reject oversized TX packets in send\_frame() \\
-CVE-2026-74304 & -- & 7.0.0-1023.23 & Bluetooth: hci\_qca: fix NULL pointer dereference in qca\_setup() for non-serdev ... \\
-CVE-2026-80666 & -- & 7.0.0-1023.23 & Bluetooth: sco: Fix a race condition in sco\_sock\_timeout() \\
-CVE-2026-98633 & -- & 7.0.0-1023.23 & Bluetooth: btnxpuart: Fix skb leak in nxp\_process\_fw\_dump() \\
-CVE-2026-98292 & -- & 7.0.0-1023.23 & Bluetooth: btmtksdio, btmtkuart: validate WMT event length before struct access \\

@@ -576,10 +576,7 @@ the Raspberry Pi.
 \textbf{Vulnerability.} This code is reachable before any authentication
 (S1). On the ESP32 there is no privilege separation; on the Raspberry Pi,
 \texttt{bluetoothd} runs as root. Known vulnerabilities of these
-components are listed in Section~\ref{sec:sbom}; at the analysed state,
-\pikernelbtfixed{} Bluetooth CVEs of the kernel of the Raspberry Pi are
-fixed in an available kernel update that was not yet installed
-(Section~\ref{sec:sbom_top5}, item 2).
+components are listed in Section~\ref{sec:sbom}.
 
 \textbf{Assessment.} L = 1, I = 3, risk = 3. An exploitable vulnerability
 in the used versions is required.
@@ -587,9 +584,9 @@ in the used versions is required.
 \textbf{Mitigation.} Partially mitigated: the own code processes only
 fixed-size handshake messages before authentication and checks all lengths
 and fragment headers; it is checked against MISRA C and with Cppcheck.
-The Bluetooth stacks must be kept up to date (kernel update to
-\pikernelfixversion{}), and Bluetooth Classic can be disabled on the
-Raspberry Pi to reduce the code reachable over the radio link.
+The Bluetooth stacks must be kept up to date, and Bluetooth Classic can be
+disabled on the Raspberry Pi to reduce the code reachable over the radio
+link.
 
 \subsubsection*{E2 -- Privileges of the gateway (Elevation of Privilege)}
 \textbf{Threat.} A memory error in the processing of received data (BLE

@@ -49,6 +49,15 @@ def first_sentence(text, limit=110):
     return sentence
 
 
+def kernel_summary(text, limit=80):
+    """Subject line of a kernel CVE ("Bluetooth: L2CAP: ...") or first sentence."""
+    match = re.search(r"Bluetooth:[^\n]*", text or "")
+    if match:
+        line = match.group(0).strip()
+        return line if len(line) <= limit else line[:limit].rsplit(" ", 1)[0] + " ..."
+    return first_sentence(text, limit)
+
+
 def read_commit(path):
     info = {}
     for line in path.read_text().splitlines():
@@ -160,22 +169,30 @@ def raspberry_pi(pi, out, facts):
         name = artifact["name"]
         if name.startswith("linux-image-"):
             name = "linux-raspi (kernel)"
+        fix = vuln.get("fix", {})
+        fixed_in = ", ".join(fix.get("versions", [])) if fix.get("state") == "fixed" else ""
         rows.append((max(scores, default=-1.0), epss, vuln["id"], name,
-                     vuln.get("severity", ""), vuln.get("fix", {}).get("state", ""), desc))
+                     vuln.get("severity", ""), fixed_in, desc))
     # Kernel: Ubuntu assigns many CVEs to the kernel package; only the
     # Bluetooth subsystem is reachable from outside (TB1), so only those are
     # listed and ranked (the total is given in the text).
     kernel = [r for r in rows if r[3].startswith("linux-")]
     facts["pikernelcves"] = str(len(kernel))
-    rows = [r for r in rows if not r[3].startswith("linux-")
-            or "bluetooth" in (r[6] or "").lower()]
-    facts["pikernelbtcves"] = str(len([r for r in rows if r[3].startswith("linux-")]))
+    kernel_bt = [r for r in kernel if "bluetooth" in (r[6] or "").lower()]
+    kernel_bt.sort(key=lambda r: (-r[0], -r[1], r[2]))
+    facts["pikernelbtcves"] = str(len(kernel_bt))
+    facts["pikernelbtfixed"] = str(len([r for r in kernel_bt if r[5]]))
+    facts["pikernelfixversion"] = ", ".join(sorted({r[5] for r in kernel_bt if r[5]})) or "none"
+    rows = [r for r in rows if not r[3].startswith("linux")]
     rows.sort(key=lambda r: (-r[0], -r[1], r[2]))
     facts["picves"] = str(len(rows))
     facts["picvepackages"] = str(len({r[3] for r in rows}))
     (out / "pi_cves.tex").write_text("".join(
         f"{tex(cve)} & {tex(pkg)} & {fmt_score(sc)} & {tex(sev)} & {tex(first_sentence(desc, 90))} \\\\\n"
         for sc, _, cve, pkg, sev, _, desc in rows))
+    (out / "pi_kernel_cves.tex").write_text("".join(
+        f"{tex(cve)} & {fmt_score(sc)} & {tex(fixed or 'not fixed')} & {tex(kernel_summary(desc))} \\\\\n"
+        for sc, _, cve, _, _, fixed, desc in kernel_bt))
 
 
 # --------------------------------------------------------------- cppcheck --

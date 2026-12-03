@@ -1,0 +1,75 @@
+# Extended security document: SBOM, known CVEs and cppcheck findings for
+# both devices, generated on GitHub runners for the checked-out commit.
+#
+# Start manually (Actions -> Security scan -> Run workflow) or by pushing a
+# tag starting with "submission". The results are attached to the run as
+# artifact "security-results-<commit>" (same folder layout as
+# docs/security/results/<commit>/<device>/ from the local scripts).
+
+name: Security scan
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "submission*"
+
+permissions:
+  contents: read
+
+jobs:
+  esp32:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.6
+    env:
+      # optional repository secret, speeds up the NVD queries about 10x
+      NVDAPIKEY: ${{ secrets.NVDAPIKEY }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install cppcheck
+        run: apt-get update -qq && apt-get install -y -qq cppcheck
+
+      - name: Scan
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          . "$IDF_PATH/export.sh" > /dev/null
+          bash code/tests/security/security_scan.sh esp32
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: security-results-esp32-${{ github.sha }}
+          path: docs/security/results/
+
+  raspberry-pi:
+    # arm64 runner + same Ubuntu release as the Raspberry Pi, so the packages
+    # (and their versions) match the target
+    runs-on: ubuntu-24.04-arm
+    container: ubuntu:26.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build dependencies and tools
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+            git ca-certificates curl build-essential cmake pkg-config python3 cppcheck \
+            libssl-dev libcurl4-openssl-dev libdbus-1-dev libjson-c-dev
+          curl -sSfL https://raw.githubusercontent.com/anchore/grype/main/install.sh \
+            | sh -s -- -b /usr/local/bin
+
+      - uses: actions/checkout@v4
+
+      - name: Scan
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          bash code/tests/security/security_scan.sh raspberry-pi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: security-results-raspberry-pi-${{ github.sha }}
+          path: docs/security/results/

@@ -63,6 +63,8 @@ if [[ "$DEVICE" == "esp32" ]]; then
 
     echo "== build (project_description.json + compile_commands.json)"
     idf.py -C "$PROJ" build >/dev/null
+    # effective configuration, needed to argue which NimBLE features are compiled in
+    cp "$PROJ/sdkconfig" "$OUT/sdkconfig"
 
     echo "== SBOM (esp-idf-sbom)"
     python3 -m pip install --quiet --upgrade esp-idf-sbom
@@ -107,7 +109,7 @@ if [[ "$DEVICE" == "raspberry-pi" ]]; then
 
     echo "== CVE check (grype, Ubuntu security data)"
     if command -v grype >/dev/null 2>&1; then
-        echo "grype: $(grype version 2>/dev/null | head -1)" >> "$OUT/commit.txt"
+        echo "grype: $(grype version 2>/dev/null | awk '/^Version:/{print $2}')" >> "$OUT/commit.txt"
         DISTRO="$(. /etc/os-release && echo "$ID:$VERSION_ID")"
         grype "purl:$OUT/sbom_purls.txt" --distro "$DISTRO" -o json > "$OUT/cves.json"
         grype "purl:$OUT/sbom_purls.txt" --distro "$DISTRO" -o table > "$OUT/cves.txt"

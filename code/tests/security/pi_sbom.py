@@ -30,7 +30,8 @@ def libraries(binary):
 
 def package_of(path):
     real = str(Path(path).resolve())
-    for candidate in (path, real, real.replace("/usr/lib", "/lib", 1)):
+    for candidate in (path, real, real.replace("/usr/lib", "/lib", 1),
+                      path.replace("/lib/", "/usr/lib/", 1)):
         out = run("dpkg", "-S", candidate).strip()
         if out:
             # "libssl3t64:arm64: /usr/lib/..." -> "libssl3t64:arm64"

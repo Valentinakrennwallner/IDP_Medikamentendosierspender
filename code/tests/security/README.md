@@ -50,3 +50,21 @@ The script warns if `code/` has uncommitted changes.
 - cppcheck uses the build's `compile_commands.json`; only own code
   (`esp32/components`, `esp32/main`, `raspberry-pi/src`, `protocol/src`) is
   reported. The MISRA screening (`code/tests/misra`) stays separate.
+
+## GitHub Actions (preferred)
+
+`.github/workflows/security-scan.yml` runs both scans on GitHub runners
+(ESP32 in `espressif/idf:v5.5.6`, Raspberry Pi on an arm64 runner in
+`ubuntu:26.04`, both with Cppcheck 2.19.0). Start it under Actions ->
+"Security scan" -> "Run workflow", or push a tag `submission*`. The results
+are attached to the run as artifacts.
+
+## Results into the document
+
+Unpack both artifacts so that `esp32/` and `raspberry-pi/` are in one
+folder, then:
+
+    python3 code/tests/security/results_to_latex.py <folder>
+
+This rewrites `docs/security/generated/` (tables and facts such as the
+commit hash), which the Extended Security Document includes.

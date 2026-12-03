@@ -1,0 +1,112 @@
+\section{Static code analysis}
+\label{sec:sca}
+
+\subsection{Tool and procedure}
+
+Cppcheck \cite{cppcheck} was chosen from the allowed tools because it is
+already used in the project for the MISRA C screening (\texttt{code/tests/misra/})
+and can analyse the code of both devices with the include paths and
+defines of the real builds. The analysis is run by the GitHub Actions
+workflow (Section~\ref{sec:state}).
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{L{3.5cm}Y}
+\toprule
+\textbf{Item} & \textbf{Value} \\
+\midrule
+Tool & ESP32: \espcppcheck, Raspberry Pi: \picppcheck \\
+Analysed code & Own code only: \texttt{code/esp32/components/}, \texttt{code/esp32/main/},
+\texttt{code/raspberry-pi/src/}, \texttt{code/protocol/src/}. Test code,
+mocks, ESP-IDF and system headers are excluded from the report. \\
+Configuration & \texttt{compile\_commands.json} of the ESP32 build (ESP-IDF v5.5.6) and of the Raspberry Pi build \\
+Options & \texttt{--enable=warning,style,performance,portability --std=c11 --inline-suppr};
+only messages about headers not found are suppressed
+(\texttt{missingInclude}, \texttt{missingIncludeSystem}) \\
+Commit & \texttt{\analysedcommit} \\
+\bottomrule
+\end{tabularx}
+\caption{Procedure of the static code analysis}
+\label{tab:sca}
+\end{table}
+
+\subsection{Findings and prioritisation}
+
+The severity reported by Cppcheck is used as the risk score
+(error $>$ warning $>$ portability, performance $>$ style). Within the same
+severity, findings that can affect the run-time behaviour are ranked before
+purely stylistic findings, and findings of the same kind are assessed
+together. In total, Cppcheck reports \scatotal{} findings: ESP32
+\scaesp, Raspberry Pi \scarpi{} (Table~\ref{tab:sca_findings}).
+
+{\footnotesize
+\begin{longtable}{L{0.5cm}L{1cm}L{4.6cm}L{0.9cm}L{3.4cm}L{4.2cm}}
+\toprule
+\textbf{No.} & \textbf{Dev.} & \textbf{File:line} & \textbf{Sev.} & \textbf{ID} & \textbf{Message} \\
+\midrule
+\endhead
+\inputrows{generated/cppcheck.tex}
+\bottomrule
+\caption{All Cppcheck findings, ordered by severity}
+\label{tab:sca_findings}
+\end{longtable}
+}
+
+\subsection{Top 5}
+
+For each of the five findings with the highest risk score: Is it a false
+positive for this project, and why? If not, how would it have to be
+addressed?
+
+\paragraph{1. autoVariables (error), \texttt{bluez\_central.c:1549} and \texttt{:1555} (Raspberry Pi).}
+\texttt{ble\_central\_send()} puts the address of the local variable
+\texttt{request} into the send queue of the BLE worker
+(\texttt{central->send\_head}, \texttt{send\_tail}). Cppcheck warns because
+the address of a stack object is stored in a structure that outlives the
+call. \emph{False positive.} The function blocks on
+\texttt{request.completed\_condition} until the worker has removed the
+request from the queue and completed it, and only then returns. When the
+session ends, \texttt{ble\_fail\_queued\_requests()} removes and completes
+all queued requests before \texttt{worker\_running} is cleared, and new
+requests are only accepted while the worker is running and authenticated
+(checked under the same mutex). Therefore the pointer is never used after
+the function has returned. Both findings are the same pattern (head and
+tail of the list).
+
+\paragraph{2. constParameterPointer (style), \texttt{secure\_channel} on both devices.}
+The parameter \texttt{channel} of three functions each in
+\texttt{secure\_channel\_mbedtls.c} (ESP32) and \texttt{secure\_channel.c}
+(Raspberry Pi) is only read and could be declared as pointer to
+\texttt{const}. \emph{True positive, no security impact.} It corresponds to
+MISRA C:2012 Rule 8.13 (advisory) and is fixed by adding \texttt{const} to
+the parameters; this also lets the compiler detect unintended writes to the
+session state.
+
+\paragraph{3. constParameterCallback (style), \texttt{telegram.c:126} (Raspberry Pi).}
+The parameter \texttt{data} of \texttt{telegram\_receive\_response()} is
+only read. \emph{False positive for this project.} The function is the
+write callback of libcurl (\texttt{CURLOPT\_WRITEFUNCTION}), whose
+signature with \texttt{char *} is prescribed by libcurl; declaring the
+parameter \texttt{const} would require a cast of the function pointer, as
+Cppcheck itself notes.
+
+\paragraph{4. constParameterPointer (style), \texttt{telegram.c:463} and \texttt{bluez\_central.c:1108} (Raspberry Pi).}
+\texttt{telegram\_heartbeat\_timeout\_alert(void *context)} is the alert
+callback of the heartbeat monitor, whose signature is given by the callback
+type; the function already converts the parameter to a pointer to
+\texttt{const}. \emph{False positive.} In
+\texttt{ble\_process\_send\_request()}, the request is only read.
+\emph{True positive without security impact;} fixed by declaring the
+parameter \texttt{const}.
+
+\paragraph{5. variableScope (style), several files on both devices.}
+Local variables are declared at the beginning of the function but only
+used in an inner block. \emph{True positive, no security impact.} The code
+follows the convention of declaring variables at the top of the function;
+moving the declarations into the inner block would reduce the risk of
+accidentally reusing a stale value and can be done without changing the
+behaviour.
+
+\todo{Re-check after the final scan: the ESP32 job of this run still used
+\espcppcheck; with Cppcheck 2.19.0 the ESP32 results may contain more
+findings.}

@@ -30,8 +30,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install cppcheck
-        run: apt-get update -qq && apt-get install -y -qq cppcheck
+      # same cppcheck version as the Raspberry Pi job (Ubuntu 26.04) and the
+      # local runs; the IDF image only ships an older one
+      - name: Build cppcheck 2.19.0
+        run: |
+          git clone --quiet --depth 1 --branch 2.19.0 https://github.com/danmar/cppcheck.git /tmp/cppcheck
+          cmake -S /tmp/cppcheck -B /tmp/cppcheck/build -DCMAKE_BUILD_TYPE=Release -DUSE_MATCHCOMPILER=On > /dev/null
+          cmake --build /tmp/cppcheck/build -j "$(nproc)" > /dev/null
+          cmake --install /tmp/cppcheck/build > /dev/null
+          cppcheck --version
 
       - name: Scan
         run: |

@@ -1,0 +1,215 @@
+\section{Software bill of materials and known vulnerabilities}
+\label{sec:sbom}
+
+\subsection{Method}
+
+\paragraph{ESP32.} The SBOM of the ESP32 firmware is generated with
+\texttt{esp-idf-sbom} by Espressif \cite{espidfsbom} (\espsbomtool) from the
+file \texttt{build/project\_description.json} of the firmware build. It
+contains the project itself, ESP-IDF, the toolchain and every ESP-IDF
+component of the build, including the components and libraries that the
+framework adds automatically (e.g.\ FreeRTOS, newlib, the Bluetooth
+controller library), in total \espsbompackages{} packages in SPDX format.
+The known vulnerabilities are determined with \texttt{esp-idf-sbom check}
+against the National Vulnerability Database (NVD) \cite{nvd}. The tool
+distinguishes CVEs that affect the firmware (``found'') from CVEs that
+Espressif has marked as not applicable in the manifest of the component,
+with a justification (``excluded'').
+
+\paragraph{Raspberry Pi.} The gateway is linked dynamically against
+packages of Ubuntu Server 26.04.1 LTS. The SBOM lists every shared library
+that the gateway binary loads (determined with \texttt{ldd}, i.e.\ also the
+libraries pulled in indirectly, e.g.\ by libcurl) and the Ubuntu package
+and version of each library (\texttt{dpkg -S}, \texttt{dpkg-query}). In
+addition, the runtime components that the gateway uses without linking them
+(BlueZ daemon, Linux kernel, NTP client) were read on the Raspberry Pi
+itself. The known vulnerabilities of the packages are determined with grype
+\cite{grype} (version \pigrype), which matches the packages against the
+Ubuntu security data \cite{ubuntucve}.
+
+\paragraph{Risk score.} The CVSS base score of each CVE (from the NVD) is
+used as its risk score; CVEs with the same score are ordered by their EPSS
+value (probability of exploitation). The Top 5 are selected across both
+devices from the CVEs that the tools report as affecting the system, i.e.\
+the ESP32 CVEs with status ``found'' and all CVEs of the Ubuntu packages.
+The CVEs excluded by Espressif are listed with their justification; the
+justifications of the excluded CVEs with the highest scores were checked
+for this project (Section~\ref{sec:sbom_excluded}).
+
+\subsection{SBOM of the ESP32 firmware}
+
+Table~\ref{tab:sbom_esp32} lists ESP-IDF, the toolchain and the third-party
+libraries with their own versioning. The other \espsbomcomponents{}
+components of ESP-IDF carry the version of ESP-IDF; the complete list of all
+packages is given in Appendix~\ref{app:sbom_esp32}.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{L{6cm}Y}
+\toprule
+\textbf{Package} & \textbf{Version} \\
+\midrule
+Firmware (own code) & \texttt{\analysedcommit} \\
+\inputrows{generated/esp_sbom_libs.tex}
+\bottomrule
+\end{tabularx}
+\caption{ESP-IDF, toolchain and third-party libraries of the ESP32 SBOM}
+\label{tab:sbom_esp32}
+\end{table}
+
+The libraries relevant for the security of the project are NimBLE (BLE
+host stack, GATT server), Mbed TLS (P-256 ECDH, HKDF-SHA-256, HMAC-SHA-256
+and AES-256-GCM of the secure channel), FreeRTOS (tasks, queues, timers)
+and newlib (C library). lwIP and wpa\_supplicant are part of the Wi-Fi and
+network components, which the firmware does not use.
+
+\subsection{SBOM of the Raspberry Pi gateway}
+
+The gateway binary loads \pilibraries{} shared libraries from \pipackages{}
+Ubuntu packages (Table~\ref{tab:sbom_pi}). The gateway itself uses only
+glibc, OpenSSL, libcurl, libdbus-1 and json-c; all other packages are
+dependencies of these libraries (mostly of libcurl, e.g.\ GnuTLS, Kerberos
+and LDAP via librtmp and libldap). The gateway uses libcurl in the OpenSSL
+flavour, so TLS to the Telegram API is handled by OpenSSL, not by GnuTLS.
+
+{\small
+\begin{longtable}{L{3.2cm}L{3.6cm}L{2.2cm}L{5.4cm}}
+\toprule
+\textbf{Package} & \textbf{Version} & \textbf{Source} & \textbf{Loaded libraries} \\
+\midrule
+\endhead
+Gateway (own code) & \texttt{\scriptsize\analysedcommit} & & \texttt{medication\_dispenser\_gateway} \\
+\inputrows{generated/pi_sbom.tex}
+\midrule
+\multicolumn{4}{l}{\textit{Runtime components on the Raspberry Pi (not linked)}} \\
+BlueZ (bluetoothd) & \todo{version} & bluez & BLE central role, GATT client over D-Bus \\
+Linux kernel & \todo{version} & linux-raspi & Bluetooth subsystem (HCI, L2CAP, ATT) \\
+NTP client & \todo{name, version} & & System time synchronisation \\
+Ubuntu Server & 26.04.1 LTS (arm64) & & Operating system \\
+\bottomrule
+\caption{Ubuntu packages loaded by the gateway binary and runtime components}
+\label{tab:sbom_pi}
+\end{longtable}
+}
+
+\subsection{Known vulnerabilities}
+
+\paragraph{ESP32.} The check of \espcvedate{} reports \espcvefound{} CVEs as
+found and \espcveexcluded{} CVEs as excluded by Espressif
+(Table~\ref{tab:cve_esp32}). Both found CVEs concern NimBLE.
+
+{\footnotesize
+\begin{longtable}{L{2.3cm}L{2.9cm}L{0.8cm}L{1.3cm}L{6.6cm}}
+\toprule
+\textbf{CVE} & \textbf{Package} & \textbf{CVSS} & \textbf{Status} & \textbf{Description / justification of the exclusion (abbreviated)} \\
+\midrule
+\endhead
+\inputrows{generated/esp_cves.tex}
+\bottomrule
+\caption{CVEs reported for the ESP32 firmware: found CVEs first, then excluded CVEs, each ordered by CVSS base score}
+\label{tab:cve_esp32}
+\end{longtable}
+}
+
+\paragraph{Raspberry Pi.} grype reports \picves{} CVEs in \picvepackages{}
+of the packages (Table~\ref{tab:cve_pi}). Ubuntu rates all of them as
+medium or low and has not released a fix for any of them at the time of
+the scan (\piscandate).
+
+{\footnotesize
+\begin{longtable}{L{2.4cm}L{2.5cm}L{0.8cm}L{1.3cm}L{6.9cm}}
+\toprule
+\textbf{CVE} & \textbf{Package} & \textbf{CVSS} & \textbf{Ubuntu} & \textbf{Description (abbreviated)} \\
+\midrule
+\endhead
+\inputrows{generated/pi_cves.tex}
+\bottomrule
+\caption{CVEs of the Ubuntu packages, ordered by CVSS base score and EPSS}
+\label{tab:cve_pi}
+\end{longtable}
+}
+
+\subsection{Top 5}
+\label{sec:sbom_top5}
+
+For each of the five CVEs with the highest risk score, the following
+questions are answered: Can the CVE be ignored for this project, and why?
+If not, how would it have to be addressed?
+
+\paragraph{1. CVE-2026-45813 -- NimBLE 1.6.0, CVSS 8.8 (ESP32).}
+Out-of-bounds write when NimBLE parses the ``Add Source'' and ``Modify
+Source'' operations of the Broadcast Audio Scan Service (BASS); it can be
+triggered by a nearby device after pairing.
+\emph{Assessment: can be ignored.} BASS is part of LE Audio, which requires
+Bluetooth 5.2 isochronous channels; the controller of the ESP32 supports
+Bluetooth 4.2, so the service is not used. The firmware registers only its
+own GATT service with one characteristic. \todo{Confirm with the
+\texttt{sdkconfig} of the scan (artifact of the next workflow run) that no
+BASS/LE Audio option is enabled.} If the firmware were moved to a chip with
+LE Audio, ESP-IDF would have to be updated to a version with NimBLE 1.10.0
+or later.
+
+\paragraph{2. CVE-2026-95691 -- OpenSSL 3.5.5 (libssl3t64), CVSS 8.1 (Raspberry Pi).}
+Use-after-free in the QUIC client of OpenSSL when a malicious QUIC server
+retransmits CRYPTO frames.
+\emph{Assessment: can be ignored.} The gateway does not use QUIC: the
+secure channel uses only the cryptographic functions of OpenSSL (ECDH,
+HKDF, AES-GCM), and libcurl connects to the Telegram API with TLS over TCP
+(HTTP/1.1 or HTTP/2). The libcurl package of Ubuntu is not linked against
+the HTTP/3 libraries (no ngtcp2/nghttp3 in Table~\ref{tab:sbom_pi}). The
+package will be updated with \texttt{apt} as soon as Ubuntu releases a fix.
+
+\paragraph{3. CVE-2026-121876 -- systemd (libsystemd0), CVSS 7.9 (Raspberry Pi).}
+\texttt{systemd-gpt-auto-generator} mounts GPT partitions at boot without
+confirmation, which breaks the isolation of confidential computing guest
+VMs against a malicious host.
+\emph{Assessment: can be ignored.} The vulnerability is in a boot-time
+generator of systemd, not in the library \texttt{libsystemd}, which is only
+loaded as a dependency of libdbus. The threat model (host/hypervisor as
+attacker of a confidential VM) does not apply to the Raspberry Pi, which
+runs directly on the hardware.
+
+\paragraph{4. CVE-2026-107493 -- OpenSSL 3.5.5 (libssl3t64), CVSS 7.7 (Raspberry Pi).}
+Use-after-free if an application passes an existing stack to
+\texttt{PEM\_X509\_INFO\_read\_bio\_ex()} and reading fails.
+\emph{Assessment: can be ignored.} Only applications that pass a non-empty
+stack are affected; according to the advisory, OpenSSL itself, including
+the loading of CA certificates for TLS, always passes \texttt{NULL}. The
+gateway code does not call the function (checked with \texttt{grep} on
+\texttt{code/raspberry-pi/src/}).
+
+\paragraph{5. CVE-2026-123780 -- OpenSSL 3.5.5 (libssl3t64), CVSS 7.5, highest EPSS of the CVEs with 7.5 (Raspberry Pi).}
+An unauthenticated peer can exhaust the memory of a TLS or DTLS
+\emph{server} by sending repeated ClientHellos on one connection.
+\emph{Assessment: can be ignored.} The gateway is only a TLS client (HTTPS
+to the Telegram API) and opens no TLS server port.
+
+\paragraph{Further remarks.} The second NimBLE CVE found on the ESP32,
+CVE-2026-45812 (CVSS 6.5), only occurs if a third-party controller bundles
+several advertising reports in one HCI event; the ESP32 uses the controller
+of Espressif together with NimBLE as host, and the firmware does not scan
+for advertisements (it only advertises). Of the remaining Ubuntu CVEs with
+CVSS 7.5, most concern QUIC, CMS/PKCS\#7, AES-GCM-SIV or DANE, which the
+gateway does not use; CVE-2026-120667 requires parsing DER data from a
+buffer larger than 4\,GiB.
+
+\subsection{CVEs excluded by Espressif}
+\label{sec:sbom_excluded}
+
+The justifications of the excluded CVEs with the highest scores were
+checked for this project:
+\begin{itemize}
+  \item \textbf{CVE-2024-30949} (newlib, 9.8): affects the RISC-V libgloss
+        part of newlib, which ESP-IDF does not link; the ESP32 is an Xtensa
+        chip. Espressif has additionally patched the issue.
+  \item \textbf{CVE-2026-77234, CVE-2026-77237, CVE-2026-77235,
+        CVE-2026-77236} (FreeRTOS, 8.3--9.3): affect only ports with memory
+        protection unit (MPU) wrappers or a secure context; the Xtensa port
+        of ESP-IDF uses neither, so there is no privilege boundary between
+        tasks that could be crossed.
+  \item \textbf{CVE-2025-62235} (NimBLE, 8.1) and further NimBLE CVEs:
+        fixed in the NimBLE version shipped with ESP-IDF 5.5.6 according to
+        Espressif, or affecting parts that are not used (BLE Mesh, HCI
+        socket and H4 transport, Link Layer of NimBLE).
+\end{itemize}

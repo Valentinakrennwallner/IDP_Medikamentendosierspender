@@ -1,0 +1,622 @@
+\section{STRIDE analysis}
+\label{sec:stride}
+
+The analysis follows the procedure of the lecture \cite{stride}: the
+system is described with a data flow diagram (DFD), the assets to be
+protected are defined, and STRIDE is applied to every element and data
+flow of the DFD. Each threat is assessed for likelihood and impact, which
+gives the ranking and the mitigations. For external libraries, only the
+API used by the project is analysed, not the library itself. The cards of
+the game ``Elevation of Privilege'' \cite{eop} were checked against the DFD
+as a checklist; where a threat corresponds to a card, the card is given.
+The threats were derived from the design document and the source code;
+the attacks were not carried out in practice.
+
+\subsection{System and data flow diagram}
+
+The system is described in the design document \cite{dd}: a load cell
+with an HX711 amplifier weighs a container holding the medications of the
+current day. The ESP32 evaluates every intake locally and shows the result
+with an RGB LED. At start-up, the Raspberry Pi 4B transmits the current
+time and the schedule of the day (intake times and target weights) to the
+ESP32 via Bluetooth Low Energy (BLE). The ESP32 reports results and faults
+back, and the Raspberry Pi sends reminders and warnings via the Telegram
+Bot API. The connection is protected by a project-specific secure channel
+\cite{securechannel}: a P-256 ECDHE handshake authenticated with a 256-bit
+pre-shared key (PSK) via HMAC-SHA-256, HKDF-SHA-256 key derivation and
+AES-256-GCM with per-direction sequence numbers.
+
+The software modules of each device were combined into processes that
+share the same trust level, so that the analysis remains clear.
+Figure~\ref{fig:dfd} shows the resulting DFD.
+
+\begin{sidewaysfigure}
+\centering
+\resizebox{\textheight}{!}{%
+\begin{tikzpicture}[
+  x=1cm, y=1cm, font=\small,
+  proc/.style={draw, thick, rounded corners=8pt, fill=blue!6, align=center,
+               minimum width=2.7cm, minimum height=1.6cm, text width=2.5cm},
+  ext/.style={draw, thick, fill=gray!12, align=center, minimum width=2.4cm,
+              minimum height=1.1cm, text width=2.3cm},
+  store/.style={align=center, minimum width=3.0cm, minimum height=0.8cm,
+                text width=3.0cm, append after command={
+                  \pgfextra{\draw[thick] (\tikzlastnode.north west) -- (\tikzlastnode.north east)
+                    (\tikzlastnode.south west) -- (\tikzlastnode.south east);}}},
+  flow/.style={-{Stealth[length=2mm]}, thick},
+  bflow/.style={{Stealth[length=2mm]}-{Stealth[length=2mm]}, thick},
+  radio/.style={flow, red!75!black},
+  bradio/.style={bflow, red!75!black},
+  tb/.style={draw, red!70!black, dashed, very thick, rounded corners=4pt},
+  tbl/.style={red!70!black, font=\footnotesize\bfseries, align=center},
+  lbl/.style={fill=white, inner sep=1.5pt, font=\footnotesize\bfseries}
+]
+% ---------------- ESP32 ----------------
+\node[ext]  (LC) at (0,4)     {E3\\Load cell + HX711};
+\node[proc] (P1) at (3.6,4)   {P1\\Measurement and dose evaluation};
+\node[proc] (P2) at (7.6,4)   {P2\\Secure BLE transport (NimBLE)};
+\node[store](D1) at (5.6,0.9) {D1 NVS\\calibration, PSK};
+% ---------------- Raspberry Pi ----------------
+\node[proc] (P5) at (11.9,4)  {P5\\bluetoothd (BlueZ)};
+\node[proc] (P3) at (15.6,4)  {P3\\Gateway BLE central, secure channel};
+\node[proc] (P4) at (19.8,4)  {P4\\Schedule, time sync, Telegram};
+\node[store](D2) at (15.6,0.9){D2 Configuration\\file};
+\node[store](D3) at (20.7,0.9){D3 Last valid time};
+% ---------------- external ----------------
+\node[ext] (E4) at (24.8,5.6) {E4\\Telegram Bot API};
+\node[ext] (E5) at (24.8,2.4) {E5\\NTP server};
+\node[ext] (E1) at (11.9,8.2) {E1\\Patient};
+\node[ext] (E2) at (11.9,-2.4){E2\\Nursing staff, commissioning};
+
+% ---------------- trust boundaries ----------------
+\draw[tb] (1.5,-0.1) rectangle (9.4,5.7);
+\node[tbl, anchor=north west] at (1.55,5.65) {TB2 ESP32 device};
+\draw[tb] (10.4,-0.1) rectangle (22.6,5.7);
+\node[tbl, anchor=north west] at (10.45,5.65) {TB3 Raspberry Pi};
+\draw[tb] (9.9,-1.0) -- (9.9,6.6);
+\node[tbl] at (9.9,7.0) {TB1\\BLE radio};
+\draw[tb] (23.1,-1.0) -- (23.1,7.4);
+\node[tbl] at (23.1,-1.4) {TB4 Internet};
+
+% ---------------- flows ----------------
+\draw[flow]  (LC) -- node[lbl]{F1} (P1);
+\draw[bflow] (P1) -- node[lbl]{F5} (P2);
+\draw[bflow] (P1.south) |- node[lbl, pos=0.75]{F4} (D1.west);
+\draw[flow]  (D1.east) -| node[lbl, pos=0.75]{F4} (P2.south);
+\draw[bradio] ($(P2.east)+(0,0.5)$)  -- node[lbl]{F6} ($(P5.west)+(0,0.5)$);
+\draw[radio]  (P5.west) -- node[lbl]{F7} (P2.east);
+\draw[bradio] ($(P2.east)+(0,-0.5)$) -- node[lbl]{F8} ($(P5.west)+(0,-0.5)$);
+\draw[bflow] (P5) -- node[lbl]{F9} (P3);
+\draw[bflow] (P3) -- node[lbl]{F10} (P4);
+\draw[flow]  (D2.north) -- node[lbl]{F11} (P3.south);
+\draw[flow]  (D2.east) -- (17.6,0.9) |- node[lbl, pos=0.25]{F11} ($(P4.west)+(0,-0.5)$);
+\draw[bflow] ($(P4.south)+(0.9,0)$) -- node[lbl]{F13} ($(D3.north)+(0,0)$);
+\draw[flow]  (E5.west) -- (22.2,2.4) |- node[lbl, pos=0.25]{F14} ($(P4.east)+(0,-0.5)$);
+\draw[flow]  ($(P4.east)+(0,0.5)$) -- (22.2,4.5) |- node[lbl, pos=0.75]{F15} (E4.west);
+\draw[flow]  (E4.north) |- node[lbl, pos=0.75]{F16} (E1.east);
+\draw[flow]  (P1.north) |- node[lbl, pos=0.75]{F2} (E1.west);
+\draw[bflow] (E2.west) -| node[lbl, pos=0.25]{F3} (P1.south west);
+\draw[flow]  ($(E2.east)+(0,0.3)$) -| node[lbl, pos=0.75]{F12} (D2.south);
+\draw[flow]  ($(P4.south west)+(0.25,0)$) -- (18.7,-2.7) -- node[lbl, pos=0.3]{F17} ($(E2.east)+(0,-0.3)$);
+\end{tikzpicture}%
+}
+\caption{Data flow diagram. Dashed red lines are trust boundaries, red data flows cross the BLE radio link (TB1). The content of the data flows is described in Table~\ref{tab:dfd_flows}.}
+\label{fig:dfd}
+\end{sidewaysfigure}
+
+\paragraph{Elements.} Table~\ref{tab:dfd_elements} lists the elements of the DFD.
+
+{\small
+\begin{longtable}{L{1.1cm}L{4.1cm}L{9.6cm}}
+\toprule
+\textbf{ID} & \textbf{Element} & \textbf{Description} \\
+\midrule
+\endhead
+E1 & Patient & Takes the tablets from the container, sees the LED and receives the Telegram reminders and warnings on the phone. \\
+E2 & Nursing staff / commissioning & Maintains the configuration file on the Raspberry Pi, calibrates the scale and commissions the PSK on the ESP32 via the USB serial interface, reads the log output. \\
+E3 & Load cell + HX711 & Physical measurand: weight of the container, read via two GPIO pins. \\
+E4 & Telegram Bot API & External service (\texttt{api.telegram.org}) that delivers the messages to the patient. \\
+E5 & NTP server & Time source of the Raspberry Pi. \\
+P1 & Measurement and dose evaluation (ESP32) & Components \texttt{weight}, \texttt{weight\_monitor}, \texttt{sensor\_fault}, \texttt{dose\_monitor}, \texttt{dosing}, \texttt{day\_end}, \texttt{led}, \texttt{calibration}, \texttt{psk\_commissioning}, \texttt{app\_log}; tasks of \texttt{main/}. \\
+P2 & ESP32 secure BLE transport & NimBLE GATT server (one characteristic with Write and Notify), components \texttt{ble} (secure channel, fragmentation), \texttt{startup\_session}, \texttt{link\_supervisor}, \texttt{report\_buffer}. \\
+P3 & Gateway BLE central and secure channel (Raspberry Pi) & Modules \texttt{ble} (BlueZ central, message dispatch, heartbeat monitor, start-up transfer) and \texttt{secure\_channel} (OpenSSL). \\
+P4 & Schedule, time synchronisation and Telegram (Raspberry Pi) & Modules \texttt{schedule}, \texttt{time\_sync}, \texttt{notifications}, \texttt{logging}. \\
+P5 & bluetoothd (BlueZ) & System daemon; the gateway uses its D-Bus API (\texttt{org.bluez.Device1}, \texttt{GattCharacteristic1}: \texttt{WriteValue}, \texttt{StartNotify}). \\
+D1 & NVS of the ESP32 & Calibration factor, tare offset and PSK in the non-volatile storage (not encrypted). \\
+D2 & Configuration file & JSON file with medication names, tablet weights, intake times, BLE address of the ESP32, PSK and Telegram bot token and chat ID; mode 600. \\
+D3 & Last valid time & Epoch saved at shutdown, used for the certificate check before the first NTP synchronisation. \\
+\bottomrule
+\caption{Elements of the data flow diagram}
+\label{tab:dfd_elements}
+\end{longtable}
+}
+
+\paragraph{Data flows.} Table~\ref{tab:dfd_flows} describes the data flows of Figure~\ref{fig:dfd}.
+
+{\small
+\begin{longtable}{L{1.1cm}L{3.2cm}L{10.5cm}}
+\toprule
+\textbf{No.} & \textbf{From $\rightarrow$ To} & \textbf{Content} \\
+\midrule
+\endhead
+F1 & E3 $\rightarrow$ P1 & 24-bit raw values of the HX711. \\
+F2 & P1 $\rightarrow$ E1 & Status via the RGB LED (green, red, blue, off, flashing red). \\
+F3 & E2 $\leftrightarrow$ P1 & USB serial interface: calibration dialog (incl.\ \texttt{ERASE} of the NVS), PSK commissioning dialog, log output. \\
+F4 & D1 $\rightarrow$ P1, P2 & Calibration data and PSK, loaded at start-up; written during commissioning. \\
+F5 & P1 $\leftrightarrow$ P2 & Time and schedule of the day to P1; results, faults and day end to P2 (FreeRTOS queues). \\
+F6 & P2 $\leftrightarrow$ P5 & BLE connection set-up and handshake: ClientHello and ServerHello in plain text (nonce, P-256 public key, HMAC), ClientFinish (HMAC). \\
+F7 & P5 $\rightarrow$ P2 & Start-up message: current time and schedule of the day (intake times, target weights), AES-256-GCM. The 20-byte header (type, sequence number, plaintext length) is authenticated but not encrypted. \\
+F8 & P2 $\leftrightarrow$ P5 & Result, fault and day-end reports and heartbeats from the ESP32, acknowledgements from the Raspberry Pi, AES-256-GCM. \\
+F9 & P5 $\leftrightarrow$ P3 & D-Bus messages on the system bus: GATT writes and notifications, device properties. \\
+F10 & P3 $\leftrightarrow$ P4 & Schedule to be transmitted; received reports and connection events. \\
+F11 & D2 $\rightarrow$ P3, P4 & BLE address and PSK to P3; schedule, bot token and chat ID to P4. \\
+F12 & E2 $\rightarrow$ D2 & Editing of the configuration file (locally or via SSH). \\
+F13 & P4 $\leftrightarrow$ D3 & Saving and loading of the last valid time. \\
+F14 & E5 $\rightarrow$ P4 & Time via NTP (through the NTP client of the operating system). \\
+F15 & P4 $\rightarrow$ E4 & HTTPS request \texttt{sendMessage} with bot token (in the URL), chat ID and text (medication names and quantity, or warning). \\
+F16 & E4 $\rightarrow$ E1 & Telegram message to the phone of the patient (outside the system). \\
+F17 & P4 $\rightarrow$ E2 & Log output on the terminal (status messages only). \\
+\bottomrule
+\caption{Data flows}
+\label{tab:dfd_flows}
+\end{longtable}
+}
+
+\paragraph{Trust boundaries.} Four trust boundaries were defined (Table~\ref{tab:tb}).
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{L{1.1cm}L{3.2cm}Y}
+\toprule
+\textbf{ID} & \textbf{Boundary} & \textbf{Meaning} \\
+\midrule
+TB1 & BLE radio link & All data between ESP32 and Raspberry Pi (F6--F8). An attacker in radio range can listen, send and jam. Before the handshake, any BLE central can connect to the ESP32 (no BLE pairing, no accept list). \\
+TB2 & ESP32 device & Physical access to flash, NVS, USB serial interface and load cell wiring. \\
+TB3 & Raspberry Pi & Operating system accounts, SSH and file permissions separate the gateway, the configuration file and other users. \\
+TB4 & Internet & Home network and Internet between the Raspberry Pi and the Telegram Bot API and the NTP server. \\
+\bottomrule
+\end{tabularx}
+\caption{Trust boundaries}
+\label{tab:tb}
+\end{table}
+
+\subsection{Assets}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{L{1.1cm}L{4.2cm}Y}
+\toprule
+\textbf{ID} & \textbf{Asset} & \textbf{Protection goal} \\
+\midrule
+A1 & Health data (schedule, medication names, quantities, intake results) & Confidentiality (sensitive personal data) and integrity, since the schedule determines the expected weights. \\
+A2 & Correct dose evaluation and LED feedback & Integrity and availability. This is the safety function: a wrong LED can lead to a wrong or missed dose. \\
+A3 & Reminders and warnings via Telegram & Availability and integrity: a lost or forged message can hide a missed dose. \\
+A4 & Pre-shared key & Confidentiality. Whoever knows the PSK can impersonate either device. \\
+A5 & Session keys and sequence numbers & Confidentiality and integrity; held in RAM only. \\
+A6 & Telegram bot token and chat ID & Confidentiality. The token allows sending messages in the name of the bot. \\
+A7 & System time & Integrity, since the intake windows and reminders depend on it. \\
+A8 & Calibration data & Integrity, since all weights are derived from it. \\
+\bottomrule
+\end{tabularx}
+\caption{Assets}
+\label{tab:assets}
+\end{table}
+
+\subsection{Assessment scheme}
+
+Each threat is assessed qualitatively on a scale from 1 to 3 for
+likelihood (L) and impact (I); the risk is L $\times$ I. The current state
+of the implementation is assessed, i.e.\ implemented mitigations are taken
+into account.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{L{0.8cm}YY}
+\toprule
+\textbf{Value} & \textbf{Likelihood (L)} & \textbf{Impact (I)} \\
+\midrule
+1 & Physical access to a device, an account on the Raspberry Pi or knowledge of a key is required, or the attack is practically infeasible. & No effect on the dose evaluation or the messages; no health data disclosed. \\
+2 & Radio range or access to the home network plus special hardware or an own program is required. & Messages delayed or lost, or operation disturbed, while the ESP32 keeps giving correct LED feedback or indicates a fault; limited non-health information disclosed. \\
+3 & Radio range or access to the home network and an off-the-shelf device (e.g.\ smartphone with a BLE app) or a standard tool are sufficient. & Wrong LED feedback or dose evaluation, or health data, the PSK or the bot token disclosed. \\
+\bottomrule
+\end{tabularx}
+\caption{Assessment scale}
+\label{tab:scale}
+\end{table}
+
+\subsection{Overview of the threats}
+
+Table~\ref{tab:threats} lists all identified threats, ordered by risk.
+The column ``Status'' states whether the threat is addressed by the
+implementation: M = mitigated, P = partially mitigated, O = open
+(residual risk accepted).
+
+{\small
+\begin{longtable}{L{0.8cm}L{2.0cm}L{1.8cm}L{6.1cm}cccc}
+\toprule
+\textbf{ID} & \textbf{Category} & \textbf{Element} & \textbf{Threat} & \textbf{L} & \textbf{I} & \textbf{L$\times$I} & \textbf{St.} \\
+\midrule
+\endhead
+D1 & DoS & P2, TB1 & An attacker occupies the only BLE connection of the ESP32, so that the Raspberry Pi cannot connect. & 3 & 2 & 6 & O \\
+T3 & Tampering & F14, A7 & Forged NTP responses give the Raspberry Pi and thus the ESP32 a wrong time. & 2 & 3 & 6 & O \\
+D2 & DoS & TB1 & Jamming of the 2.4\,GHz band interrupts the BLE connection. & 2 & 2 & 4 & P \\
+D3 & DoS & F15, E4 & The Telegram API is unreachable or blocked; reminders and warnings are lost. & 2 & 2 & 4 & O \\
+R1 & Repudi\-ation & P1--P4 & No persistent record of intakes, warnings and security events. & 2 & 2 & 4 & O \\
+I1 & Info.\ discl. & F6--F8 & Eavesdropping on the BLE link reveals metadata (message types, timing, number of intakes). & 2 & 2 & 4 & P \\
+S1 & Spoofing & P2 & Any BLE central can connect to the ESP32 anonymously, since authentication only takes place in the handshake. & 3 & 1 & 3 & P \\
+S2 & Spoofing & F6 & An attacker impersonates the ESP32 or the Raspberry Pi (spoofed BLE address, man in the middle). & 1 & 3 & 3 & M \\
+S3 & Spoofing & F6, A4 & The PSK is guessed offline from a recorded handshake or online by repeated handshakes. & 1 & 3 & 3 & P \\
+S4 & Spoofing & D2, A6 & Messages are forged in the name of the bot with a stolen bot token. & 1 & 3 & 3 & P \\
+T1 & Tampering & F7, F8 & BLE messages (schedule, time, reports) are modified or injected. & 1 & 3 & 3 & M \\
+T2 & Tampering & F7, F8 & Recorded BLE messages are replayed. & 1 & 3 & 3 & M \\
+T4 & Tampering & D2 & The configuration file (schedule, tablet weight, address, PSK) is modified. & 1 & 3 & 3 & P \\
+T5 & Tampering & E3, F1 & The container or load cell is manipulated. & 1 & 3 & 3 & P \\
+T6 & Tampering & F3, D1 & Calibration or PSK are changed or erased via the USB serial interface or the flash. & 1 & 3 & 3 & O \\
+I2 & Info.\ discl. & D1, D2 & PSK, bot token and schedule are read from the ESP32 flash or the SD card of the Raspberry Pi. & 1 & 3 & 3 & O \\
+I3 & Info.\ discl. & F15, F16 & Medication names are processed by Telegram and readable on the phone of the patient. & 1 & 3 & 3 & O \\
+E1 & Elev.\ of priv. & P2, P5 & A memory error in the BLE stack, reachable before authentication, leads to code execution. & 1 & 3 & 3 & P \\
+E2 & Elev.\ of priv. & P3, P4 & A memory error in the gateway gives the attacker the privileges of the gateway account. & 1 & 3 & 3 & P \\
+S5 & Spoofing & F15 & A forged Telegram server receives the messages (DNS spoofing, man in the middle). & 1 & 2 & 2 & M \\
+I4 & Info.\ discl. & F3, F17 & Health data are disclosed via the log output. & 1 & 2 & 2 & M \\
+\bottomrule
+\caption{Threats ordered by risk}
+\label{tab:threats}
+\end{longtable}
+}
+
+\subsection{Threats in detail}
+
+\subsubsection*{D1 -- Occupying the BLE connection of the ESP32 (Denial of Service)}
+\textbf{Threat.} An attacker in radio range connects to the ESP32 with a
+smartphone and a generic BLE app before the Raspberry Pi does. Since the
+ESP32 accepts only one central at a time, the Raspberry Pi can no longer
+connect. (cf.\ EoP Spoofing 2: squatting on the resource the server normally uses)
+
+\textbf{Vulnerability.} The ESP32 advertises permanently with its public
+address and accepts every central (\texttt{ble\_gap\_adv\_start()} without
+accept list, \texttt{CONFIG\_BT\_NIMBLE\_MAX\_CONNECTIONS=1}). The
+connection is only terminated if the handshake has not completed after
+15\,s (\texttt{HANDSHAKE\_TIMEOUT\_US}); afterwards, the ESP32 advertises
+again and the attacker can reconnect immediately.
+
+\textbf{Assessment.} L = 3, I = 2, risk = 6. At start-up, the ESP32
+receives neither time nor schedule; it does not evaluate, lets the red LED
+flash and keeps trying (Requirement 3.3). During the day it continues in
+autonomous mode with the schedule already received (Requirement 3.2), and
+the Raspberry Pi sends an alert after 2\,min without heartbeat
+(Requirement 3.5). The system therefore remains in a safe, indicated
+state, but no reminders or warnings are delivered.
+
+\textbf{Mitigation.} Not mitigated. Possible measures: a shorter timeout
+for the first handshake message, an accept list on the ESP32 with the
+address of the Raspberry Pi (only effective against attackers who do not
+spoof this address), or BLE bonding with the Raspberry Pi. Since the design
+document can no longer be changed, the residual risk is accepted for the
+demonstrator.
+
+\subsubsection*{T3 -- Forged NTP time (Tampering)}
+\textbf{Threat.} An attacker in the home network answers the NTP requests
+of the Raspberry Pi with a wrong but formally valid time. The Raspberry Pi
+sends the reminders at the wrong time and transmits the wrong time to the
+ESP32 at every connection set-up (Requirement 1.4), which then evaluates
+the intake windows with it.
+
+\textbf{Vulnerability.} NTP is not authenticated. The time synchronisation
+(\texttt{time\_sync}) only checks whether the operating system considers
+the time synchronised, not whether it is plausible (e.g.\ compared to the
+last valid time in D3).
+
+\textbf{Assessment.} L = 2, I = 3, risk = 6. Tools for NTP spoofing in the
+local network are freely available. A shifted time leads to a wrong
+assignment of the intake windows: a dose taken at the correct time can be
+evaluated as a wrong amount or an unscheduled removal, and a missed dose
+can be shown as not yet due.
+
+\textbf{Mitigation.} Not mitigated; listed in the design document as a
+threat without countermeasure (Threat 3). Possible measures: NTS
+(authenticated NTP), several independent time sources, or a plausibility
+check against the last valid time.
+
+\subsubsection*{D2 -- Jamming of the BLE connection (Denial of Service)}
+\textbf{Threat.} An attacker interferes with the 2.4\,GHz band or provokes
+repeated connection drops.
+
+\textbf{Vulnerability.} BLE is the only communication path between the
+devices.
+
+\textbf{Assessment.} L = 2, I = 2, risk = 4. A jammer is required. The
+communication fails, but the ESP32 keeps evaluating and displaying in
+autonomous mode, buffers its reports (\texttt{report\_buffer}) and resends
+them after reconnecting; the Raspberry Pi sends an alert after 2\,min.
+
+\textbf{Mitigation.} Partially mitigated (design document, Threat 4):
+the safety function, i.e.\ the LED feedback, is maintained. The jamming
+itself cannot be prevented.
+
+\subsubsection*{D3 -- Telegram unreachable (Denial of Service)}
+\textbf{Threat.} The Internet connection fails, or an attacker in the home
+network blocks the connection to \texttt{api.telegram.org} (e.g.\ by
+deauthentication of the Wi-Fi or DNS manipulation).
+
+\textbf{Vulnerability.} \texttt{telegram\_send\_message()} sends every
+message with a single HTTPS request with a bounded timeout and returns an
+error. \todo{Check in task 27 whether the gateway repeats failed messages;
+if not, a failed warning is lost.}
+
+\textbf{Assessment.} L = 2, I = 2, risk = 4. The LED feedback on the ESP32
+is not affected, but reminders and warnings about missed doses do not
+reach the patient.
+
+\textbf{Mitigation.} \todo{Open or partially mitigated, depending on
+task 27.} Possible measure: queue failed messages and repeat them.
+
+\subsubsection*{R1 -- No persistent record (Repudiation)}
+\textbf{Threat.} Neither the patient nor the nursing staff can later prove
+whether a dose was taken or a warning was sent, and failed handshakes or
+other signs of an attack cannot be reconstructed.
+
+\textbf{Vulnerability.} Log messages are not stored permanently and
+contain no health data (Requirements 4.4 and 5.1). The only record of
+results is the Telegram chat, which is outside the system.
+
+\textbf{Assessment.} L = 2, I = 2, risk = 4. This is a deliberate design
+decision to protect the health data, but it limits traceability.
+
+\textbf{Mitigation.} Not mitigated, residual risk accepted. A persistent,
+protected log of events without health data would be possible.
+
+\subsubsection*{I1 -- Metadata on the BLE link (Information Disclosure)}
+\textbf{Threat.} An attacker records the BLE traffic, e.g.\ with a BLE
+sniffer, to derive information about the intake behaviour.
+
+\textbf{Vulnerability.} The content of all messages after the handshake is
+encrypted with AES-256-GCM (Requirement 4.2). The 20-byte header
+(message type, sequence number, plaintext length) is authenticated but
+sent in plain text. The plaintext length of the start-up message depends
+on the number of entries, so the number of intakes per day can be
+derived. The message type distinguishes results from heartbeats, so the
+times at which a result is reported are visible.
+
+\textbf{Assessment.} L = 2, I = 2, risk = 4. A BLE sniffer is required.
+Intake times, target weights, medication names and results themselves
+are not disclosed.
+
+\textbf{Mitigation.} Partially mitigated. Possible measures: padding the
+start-up message to a fixed size and encrypting the message type.
+
+\subsubsection*{S1 -- Anonymous connection to the ESP32 (Spoofing)}
+\textbf{Threat.} Any BLE central connects to the GATT server of the ESP32
+and writes to the characteristic. (EoP Spoofing 4: anonymous connection,
+because authentication is expected at a higher level)
+
+\textbf{Vulnerability.} The characteristic has the flags
+\texttt{BLE\_GATT\_CHR\_F\_WRITE}, \texttt{WRITE\_NO\_RSP} and
+\texttt{NOTIFY} without encryption or authentication requirement, and no
+BLE pairing is used. Authentication only takes place in the
+secure-channel handshake.
+
+\textbf{Assessment.} L = 3, I = 1, risk = 3. On its own the connection
+gives the attacker nothing: before the handshake, every value is exactly
+one fixed-size handshake message, and no application payload is processed.
+However, the anonymous connection is the basis for D1 and E1.
+
+\textbf{Mitigation.} Partially mitigated by the PSK-authenticated
+handshake (Requirements 4.7--4.9).
+
+\subsubsection*{S2 -- Impersonation of a device / man in the middle (Spoofing)}
+\textbf{Threat.} An attacker spoofs the BLE address of the ESP32 or acts as
+man in the middle, in order to send a forged schedule to the ESP32 or to
+read and change all messages.
+
+\textbf{Vulnerability.} The Raspberry Pi only connects to the configured
+address (Requirement 4.8), but BLE addresses can be spoofed.
+
+\textbf{Assessment.} L = 1, I = 3, risk = 3. Without the PSK, the attacker
+cannot produce the HMAC in ServerHello or ClientFinish. The session key is
+derived with HKDF from the ECDH secret with the PSK as salt and the hash of
+the whole handshake as info, so a man in the middle derives different keys.
+
+\textbf{Mitigation.} Mitigated by the mutual PSK authentication of the
+handshake; invalid messages terminate the session \cite{securechannel}.
+
+\subsubsection*{S3 -- Guessing the PSK (Spoofing)}
+\textbf{Threat.} An attacker records one handshake and then tries one PSK
+after another offline, or repeats handshakes online. (EoP Spoofing 3: one
+credential after another, nothing to slow the attacker down)
+
+\textbf{Vulnerability.} ClientHello and ServerHello including the
+HMAC-SHA-256 keyed with the PSK are sent in plain text, which allows an
+offline test of every guessed key without rate limit. Online, failed
+handshakes are not counted. The commissioning dialog only rejects obviously
+non-random keys (\texttt{persistence\_psk\_is\_acceptable()}); a weak but
+irregular key, e.g.\ a phrase converted to hex, is accepted.
+
+\textbf{Assessment.} L = 1, I = 3, risk = 3. With a randomly generated
+256-bit key, the search is infeasible. If the key is weak, the attacker
+can impersonate both devices.
+
+\textbf{Mitigation.} Partially mitigated. The README of the commissioning
+component requires a random key (\texttt{openssl rand -hex 32}); this is
+ensured organisationally only.
+
+\subsubsection*{S4 -- Forged messages with a stolen bot token (Spoofing)}
+\textbf{Threat.} An attacker who obtains the bot token sends messages in
+the name of the bot, e.g.\ a false all-clear or misleading reminders.
+
+\textbf{Vulnerability.} The token is stored in D2 and is part of the
+request URL. The patient cannot distinguish forged from genuine messages.
+
+\textbf{Assessment.} L = 1, I = 3, risk = 3. Access to the configuration
+file or the account of the gateway is required.
+
+\textbf{Mitigation.} Partially mitigated: D2 is only accepted if it is a
+regular file owned by the gateway account without group or other
+permissions (\texttt{schedule\_load()}: \texttt{O\_NOFOLLOW},
+\texttt{fstat()}), the token is checked against the token alphabet, and
+neither token nor message is logged. If the token is disclosed, it must be
+revoked via BotFather.
+
+\subsubsection*{T1 -- Modification or injection of BLE messages (Tampering)}
+\textbf{Threat.} An attacker changes the schedule or the time in the
+start-up message, or injects reports, so that the ESP32 evaluates wrongly
+or a missed dose is hidden (design document, Threat 2).
+
+\textbf{Assessment.} L = 1, I = 3, risk = 3.
+
+\textbf{Mitigation.} Mitigated. Every message is protected with
+AES-256-GCM and a 16-byte tag that also covers the header. Messages with
+an invalid tag, unknown type or wrong length close the connection and are
+not passed on (Requirement 4.2). In addition, the report decoder
+rejects invalid status values and intake indexes.
+
+\subsubsection*{T2 -- Replay of recorded BLE messages (Tampering)}
+\textbf{Threat.} An attacker replays recorded messages, e.g.\ an old
+start-up message or a ``taken'' result.
+
+\textbf{Assessment.} L = 1, I = 3, risk = 3.
+
+\textbf{Mitigation.} Mitigated. Each direction has its own 64-bit sequence
+number, and only numbers greater than the last accepted one are accepted
+(Requirement 4.3). New session keys are derived for every connection
+(Requirement 4.1), so messages from an earlier session cannot be
+authenticated. Reports resent from the buffer of the ESP32 are recognised
+by an 8-bit report sequence number; its known edge cases can only cause a
+duplicate warning, never a lost one.
+
+\subsubsection*{T4 -- Modification of the configuration file (Tampering)}
+\textbf{Threat.} An attacker with access to the Raspberry Pi changes the
+schedule, the tablet weight, the BLE address or the PSK.
+
+\textbf{Assessment.} L = 1, I = 3, risk = 3. Access to the gateway account
+or root is required. A changed target weight leads to wrong evaluations.
+
+\textbf{Mitigation.} Partially mitigated: file permissions 600 and owner
+are checked on loading (Requirement 4.6), the content is validated. There
+is no integrity protection against an attacker with the privileges of the
+gateway account.
+
+\subsubsection*{T5 -- Manipulation of the container or load cell (Tampering)}
+\textbf{Threat.} A person places objects on the load cell, removes
+content or damages the wiring.
+
+\textbf{Assessment.} L = 1, I = 3, risk = 3. Physical access in the home
+of the patient is required.
+
+\textbf{Mitigation.} Partially mitigated (design document, Threat 5):
+outside an intake window, deviations are detected as unscheduled removal,
+changes above 5\,g and implausible values as sensor fault. Within an
+intake window, the scale verifies the removal, not the intake (design
+document, threat without countermeasure 4).
+
+\subsubsection*{T6 -- Manipulation via the USB serial interface or the flash (Tampering)}
+\textbf{Threat.} A person with physical access erases the NVS in the
+calibration dialog (\texttt{ERASE}), calibrates with a wrong reference
+weight, or writes the flash directly with \texttt{esptool}.
+
+\textbf{Assessment.} L = 1, I = 3, risk = 3. A wrong calibration factor
+falsifies all weights.
+
+\textbf{Mitigation.} Not mitigated; physical access is a threat without
+countermeasure in the design document (Threat 1). The dialogs only run
+when no valid calibration or PSK is stored, and replacing a PSK requires
+typing \texttt{REPLACE}.
+
+\subsubsection*{I2 -- Reading secrets from storage (Information Disclosure)}
+\textbf{Threat.} A person with physical access reads the PSK from the NVS
+of the ESP32, or the PSK, the bot token and the schedule from the SD card
+of the Raspberry Pi.
+
+\textbf{Vulnerability.} NVS encryption, flash encryption and secure boot
+are not enabled in \texttt{sdkconfig.defaults}; the SD card is not
+encrypted.
+
+\textbf{Assessment.} L = 1, I = 3, risk = 3. With the PSK, the attacker can
+impersonate either device (S2).
+
+\textbf{Mitigation.} Not mitigated (design document, threat without
+countermeasure 1). For real use, flash and NVS encryption and secure boot
+of ESP-IDF and an encrypted file system on the Raspberry Pi would be
+required.
+
+\subsubsection*{I3 -- Health data at Telegram (Information Disclosure)}
+\textbf{Threat.} The reminders contain medication names and quantities.
+They are processed by Telegram without end-to-end encryption and can be
+read by anyone with access to the phone or account of the patient.
+
+\textbf{Assessment.} L = 1, I = 3, risk = 3.
+
+\textbf{Mitigation.} Not mitigated (design document, threat without
+countermeasure 2). The messages are limited to the information necessary
+for the reminder (Requirement 4.5); warnings and the heartbeat alert
+contain no medication names.
+
+\subsubsection*{E1 -- Code execution via the BLE stack (Elevation of Privilege)}
+\textbf{Threat.} An attacker in radio range sends malformed BLE packets to
+exploit a memory error in NimBLE on the ESP32 or in BlueZ or the kernel on
+the Raspberry Pi.
+
+\textbf{Vulnerability.} This code is reachable before any authentication
+(S1). On the ESP32 there is no privilege separation; on the Raspberry Pi,
+\texttt{bluetoothd} runs as root. Known vulnerabilities of these
+components are listed in Section~\ref{sec:sbom}.
+
+\textbf{Assessment.} L = 1, I = 3, risk = 3. An exploitable vulnerability
+in the used versions is required.
+
+\textbf{Mitigation.} Partially mitigated: the own code processes only
+fixed-size handshake messages before authentication and checks all lengths
+and fragment headers; it is checked against MISRA C and with Cppcheck.
+The Bluetooth stacks must be kept up to date.
+
+\subsubsection*{E2 -- Privileges of the gateway (Elevation of Privilege)}
+\textbf{Threat.} A memory error in the processing of received data (BLE
+reports, Telegram responses, configuration) gives the attacker the
+privileges of the gateway process, including access to the PSK and the
+bot token.
+
+\textbf{Assessment.} L = 1, I = 3, risk = 3. No such error is known.
+
+\textbf{Mitigation.} Partially mitigated: all received data are decoded
+with fixed sizes and length checks, the code is checked against MISRA C and
+with Cppcheck. \todo{State under which account the gateway runs (task 27).
+Recommended: a dedicated service account in the group \texttt{bluetooth},
+not root.}
+
+\subsubsection*{S5 -- Forged Telegram server (Spoofing)}
+\textbf{Threat.} An attacker in the network redirects the HTTPS connection
+to a forged server, in order to read or suppress messages (design document,
+Threat 7).
+
+\textbf{Assessment.} L = 1, I = 2, risk = 2. A valid certificate for
+\texttt{api.telegram.org} would be required.
+
+\textbf{Mitigation.} Mitigated: libcurl verifies certificate and host name
+(\texttt{CURLOPT\_SSL\_VERIFYPEER}, \texttt{CURLOPT\_SSL\_VERIFYHOST}),
+allows only HTTPS and follows no redirects. Before the first NTP
+synchronisation, the certificate validity is checked against the last
+valid time (Requirement 4.10).
+
+\subsubsection*{I4 -- Health data in the log output (Information Disclosure)}
+\textbf{Threat.} Intake times, doses or weights appear in the log output
+of the ESP32 or the Raspberry Pi (design document, Threat 3).
+
+\textbf{Assessment.} L = 1, I = 2, risk = 2.
+
+\textbf{Mitigation.} Mitigated: the logging modules of both devices reject
+messages that contain digits or \texttt{\%} (Requirement 4.4); keys and
+message contents are never logged.
+
+\subsection{Result}
+
+The threats addressed in the design document (eavesdropping, manipulation,
+replay, impersonation) are covered by the PSK-authenticated ECDHE
+handshake, AES-256-GCM and the sequence numbers. The highest remaining
+risks do not concern the confidentiality or integrity of the messages, but
+the availability of the connection (D1, D2) and of the Telegram messages
+(D3), and the unauthenticated time (T3). In the case of D1 and D2, the
+ESP32 remains in a safe, indicated state. T3 is the only threat that can
+lead to a wrong evaluation without physical access; it was already
+identified in the design document as a threat without countermeasure.

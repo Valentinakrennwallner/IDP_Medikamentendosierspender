@@ -73,31 +73,38 @@ requests are only accepted while the worker is running and authenticated
 the function has returned. Both findings are the same pattern (head and
 tail of the list).
 
-\paragraph{2. constParameterPointer (style), \texttt{secure\_channel} on both devices.}
+\paragraph{2. knownConditionTrueFalse (style), \texttt{led\_status.c:84} (ESP32).}
+In \texttt{led\_write\_rgb()}, the condition \texttt{first\_error == ESP\_OK}
+after the first \texttt{gpio\_set\_level()} call is always true, because
+\texttt{first\_error} was just initialised with \texttt{ESP\_OK}.
+\emph{True positive, no security impact.} The redundant check results from
+writing the three channels with the same pattern; the behaviour is
+correct (the first GPIO error is reported). It is ranked before the other
+style findings because it concerns a condition in the program logic; it
+can be fixed by removing the redundant part of the first condition.
+
+\paragraph{3. constParameterPointer (style), \texttt{secure\_channel} on both devices, \texttt{bluez\_central.c:1108}, \texttt{telegram.c:463}.}
 The parameter \texttt{channel} of three functions each in
 \texttt{secure\_channel\_mbedtls.c} (ESP32) and \texttt{secure\_channel.c}
-(Raspberry Pi) is only read and could be declared as pointer to
-\texttt{const}. \emph{True positive, no security impact.} It corresponds to
-MISRA C:2012 Rule 8.13 (advisory) and is fixed by adding \texttt{const} to
-the parameters; this also lets the compiler detect unintended writes to the
-session state.
+(Raspberry Pi), and \texttt{request} in \texttt{ble\_process\_send\_request()},
+are only read and could be declared as pointers to \texttt{const}.
+\emph{True positive, no security impact.} This corresponds to MISRA C:2012
+Rule 8.13 (advisory) and is fixed by adding \texttt{const}, which also lets
+the compiler detect unintended writes to the session state.
+\texttt{telegram\_heartbeat\_timeout\_alert(void *context)}, in contrast, is
+the alert callback of the heartbeat monitor, whose signature is given by the
+callback type; the function already converts the parameter to a pointer to
+\texttt{const}. \emph{False positive.}
 
-\paragraph{3. constParameterCallback (style), \texttt{telegram.c:126} (Raspberry Pi).}
-The parameter \texttt{data} of \texttt{telegram\_receive\_response()} is
-only read. \emph{False positive for this project.} The function is the
-write callback of libcurl (\texttt{CURLOPT\_WRITEFUNCTION}), whose
-signature with \texttt{char *} is prescribed by libcurl; declaring the
-parameter \texttt{const} would require a cast of the function pointer, as
-Cppcheck itself notes.
-
-\paragraph{4. constParameterPointer (style), \texttt{telegram.c:463} and \texttt{bluez\_central.c:1108} (Raspberry Pi).}
-\texttt{telegram\_heartbeat\_timeout\_alert(void *context)} is the alert
-callback of the heartbeat monitor, whose signature is given by the callback
-type; the function already converts the parameter to a pointer to
-\texttt{const}. \emph{False positive.} In
-\texttt{ble\_process\_send\_request()}, the request is only read.
-\emph{True positive without security impact;} fixed by declaring the
-parameter \texttt{const}.
+\paragraph{4. constParameterCallback (style), \texttt{telegram.c:126}, \texttt{link\_supervisor.c:28, 45, 60}.}
+The parameters are only read, but the functions are callbacks:
+\texttt{telegram\_receive\_response()} is the write callback of libcurl
+(\texttt{CURLOPT\_WRITEFUNCTION}), whose signature with \texttt{char *} is
+prescribed by libcurl, and the three functions of the link supervisor are
+passed as \texttt{int (*)(void *)} and convert the parameter to a pointer
+to \texttt{const} themselves. \emph{False positive for this project:}
+declaring the parameters \texttt{const} would require casting the
+function pointers, as Cppcheck itself notes.
 
 \paragraph{5. variableScope (style), several files on both devices.}
 Local variables are declared at the beginning of the function but only
@@ -106,7 +113,3 @@ follows the convention of declaring variables at the top of the function;
 moving the declarations into the inner block would reduce the risk of
 accidentally reusing a stale value and can be done without changing the
 behaviour.
-
-\todo{Re-check after the final scan: the ESP32 job of this run still used
-\espcppcheck; with Cppcheck 2.19.0 the ESP32 results may contain more
-findings.}

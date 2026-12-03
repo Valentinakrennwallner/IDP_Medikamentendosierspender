@@ -143,12 +143,14 @@ Source'' operations of the Broadcast Audio Scan Service (BASS); it can be
 triggered by a nearby device after pairing.
 \emph{Assessment: can be ignored.} BASS is part of LE Audio, which requires
 Bluetooth 5.2 isochronous channels; the controller of the ESP32 supports
-Bluetooth 4.2, so the service is not used. The firmware registers only its
-own GATT service with one characteristic. \todo{Confirm with the
-\texttt{sdkconfig} of the scan (artifact of the next workflow run) that no
-BASS/LE Audio option is enabled.} If the firmware were moved to a chip with
-LE Audio, ESP-IDF would have to be updated to a version with NimBLE 1.10.0
-or later.
+Bluetooth 4.2. The \texttt{sdkconfig} of the analysed build contains no
+LE Audio or BASS option, and the firmware registers only its own GATT
+service with one characteristic. The precondition ``pairing'' would,
+however, be met: the security manager of NimBLE is enabled
+(\texttt{CONFIG\_BT\_NIMBLE\_SECURITY\_ENABLE=y}), so any device can pair
+with the ESP32 without user interaction (Threat S1). If the firmware were
+moved to a chip with LE Audio, ESP-IDF would have to be updated to a
+version with NimBLE 1.10.0 or later.
 
 \paragraph{2. CVE-2026-95691 -- OpenSSL 3.5.5 (libssl3t64), CVSS 8.1 (Raspberry Pi).}
 Use-after-free in the QUIC client of OpenSSL when a malicious QUIC server
@@ -189,7 +191,11 @@ to the Telegram API) and opens no TLS server port.
 CVE-2026-45812 (CVSS 6.5), only occurs if a third-party controller bundles
 several advertising reports in one HCI event; the ESP32 uses the controller
 of Espressif together with NimBLE as host, and the firmware does not scan
-for advertisements (it only advertises). Of the remaining Ubuntu CVEs with
+for advertisements (it only advertises). The observer and central roles
+are nevertheless enabled in the \texttt{sdkconfig} (default of ESP-IDF);
+disabling them (\texttt{CONFIG\_BT\_NIMBLE\_ROLE\_OBSERVER},
+\texttt{CONFIG\_BT\_NIMBLE\_ROLE\_CENTRAL}) would remove this code and
+reduce the attack surface. Of the remaining Ubuntu CVEs with
 CVSS 7.5, most concern QUIC, CMS/PKCS\#7, AES-GCM-SIV or DANE, which the
 gateway does not use; CVE-2026-120667 requires parsing DER data from a
 buffer larger than 4\,GiB.

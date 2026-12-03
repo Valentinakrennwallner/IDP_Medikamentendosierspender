@@ -171,7 +171,7 @@ F17 & P4 $\rightarrow$ E2 & Log output on the terminal (status messages only). \
 \toprule
 \textbf{ID} & \textbf{Boundary} & \textbf{Meaning} \\
 \midrule
-TB1 & BLE radio link & All data between ESP32 and Raspberry Pi (F6--F8). An attacker in radio range can listen, send and jam. Before the handshake, any BLE central can connect to the ESP32 (no BLE pairing, no accept list). \\
+TB1 & BLE radio link & All data between ESP32 and Raspberry Pi (F6--F8). An attacker in radio range can listen, send and jam. Before the handshake, any BLE central can connect to the ESP32 (no accept list, no pairing required). \\
 TB2 & ESP32 device & Physical access to flash, NVS, USB serial interface and load cell wiring. \\
 TB3 & Raspberry Pi & Operating system accounts, SSH and file permissions separate the gateway, the configuration file and other users. \\
 TB4 & Internet & Home network and Internet between the Raspberry Pi and the Telegram Bot API and the NTP server. \\
@@ -394,9 +394,12 @@ because authentication is expected at a higher level)
 
 \textbf{Vulnerability.} The characteristic has the flags
 \texttt{BLE\_GATT\_CHR\_F\_WRITE}, \texttt{WRITE\_NO\_RSP} and
-\texttt{NOTIFY} without encryption or authentication requirement, and no
-BLE pairing is used. Authentication only takes place in the
-secure-channel handshake.
+\texttt{NOTIFY} without encryption or authentication requirement, so no
+BLE pairing is required. The security manager of NimBLE is nevertheless
+enabled (\texttt{CONFIG\_BT\_NIMBLE\_SECURITY\_ENABLE=y}), so any central
+can also pair with the ESP32 without user interaction (Just Works), which
+is the precondition of some NimBLE CVEs (Section~\ref{sec:sbom_top5}).
+Authentication only takes place in the secure-channel handshake.
 
 \textbf{Assessment.} L = 3, I = 1, risk = 3. On its own the connection
 gives the attacker nothing: before the handshake, every value is exactly
@@ -404,7 +407,8 @@ one fixed-size handshake message, and no application payload is processed.
 However, the anonymous connection is the basis for D1 and E1.
 
 \textbf{Mitigation.} Partially mitigated by the PSK-authenticated
-handshake (Requirements 4.7--4.9).
+handshake (Requirements 4.7--4.9). Since the project does not use BLE pairing,
+the security manager could be disabled to reduce the attack surface.
 
 \subsubsection*{S2 -- Impersonation of a device / man in the middle (Spoofing)}
 \textbf{Threat.} An attacker spoofs the BLE address of the ESP32 or acts as

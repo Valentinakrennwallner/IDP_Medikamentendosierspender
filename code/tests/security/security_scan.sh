@@ -70,7 +70,7 @@ if [[ "$DEVICE" == "esp32" ]]; then
     python3 -m pip install --quiet --upgrade esp-idf-sbom
     echo "esp-idf-sbom: $(python3 -m esp_idf_sbom --version 2>&1 | tail -1)" >> "$OUT/commit.txt"
     echo "idf: $(idf.py --version)" >> "$OUT/commit.txt"
-    python3 -m esp_idf_sbom create "$PROJ/build/project_description.json" \
+    python3 -m esp_idf_sbom create --rem-unused --rem-config "$PROJ/build/project_description.json" \
         --output-file "$OUT/sbom.spdx"
 
     echo "== CVE check (NVD, needs internet)"
@@ -106,6 +106,18 @@ if [[ "$DEVICE" == "raspberry-pi" ]]; then
 
     echo "== SBOM (shared libraries of the binary -> Ubuntu packages)"
     python3 "$SCRIPT_DIR/pi_sbom.py" "$BIN" "$OUT"
+
+    # runtime components that the gateway uses without linking them
+    # (bluetoothd, chrony, kernel); versions as read on the Raspberry Pi with
+    # dpkg-query, see pi_runtime_packages.txt
+    RUNTIME="$SCRIPT_DIR/pi_runtime_packages.txt"
+    if [[ -f "$RUNTIME" ]]; then
+        DISTRO_ID="$(. /etc/os-release && echo "$ID-$VERSION_ID")"
+        grep -v '^#' "$RUNTIME" | while read -r pkg ver src arch; do
+            [[ -n "$pkg" ]] && echo "pkg:deb/ubuntu/$pkg@$ver?arch=$arch&upstream=$src&distro=$DISTRO_ID"
+        done >> "$OUT/sbom_purls.txt"
+        cp "$RUNTIME" "$OUT/runtime_packages.txt"
+    fi
 
     echo "== CVE check (grype, Ubuntu security data)"
     if command -v grype >/dev/null 2>&1; then

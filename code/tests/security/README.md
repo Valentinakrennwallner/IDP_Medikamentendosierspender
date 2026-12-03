@@ -68,3 +68,11 @@ folder, then:
 
 This rewrites `docs/security/generated/` (tables and facts such as the
 commit hash), which the Extended Security Document includes.
+
+## Runtime packages of the Raspberry Pi
+
+`pi_runtime_packages.txt` lists the packages the gateway uses without
+linking them (bluetoothd, chrony, kernel) with the versions read on the
+Raspberry Pi. The scan adds them to the grype check; update the file when the
+Raspberry Pi is upgraded. Kernel CVEs are limited to the Bluetooth subsystem
+in the document tables.

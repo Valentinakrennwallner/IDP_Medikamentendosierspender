@@ -46,7 +46,7 @@ Write-Host "== SBOM (esp-idf-sbom)"
 python -m pip install --quiet --upgrade esp-idf-sbom
 "esp-idf-sbom: $(python -m esp_idf_sbom --version 2>&1 | Select-Object -Last 1)" |
     Out-File -Append -Encoding utf8 (Join-Path $Out "commit.txt")
-python -m esp_idf_sbom create (Join-Path $Proj "build\project_description.json") `
+python -m esp_idf_sbom create --rem-unused --rem-config (Join-Path $Proj "build\project_description.json") `
     --output-file (Join-Path $Out "sbom.spdx")
 if ($LASTEXITCODE -ne 0) { throw "esp-idf-sbom create failed" }
 

@@ -273,7 +273,7 @@ I4 & Info.\ discl. & F3, F17 & Health data are disclosed via the log output. & 1
 \textbf{Threat.} An attacker in radio range connects to the ESP32 with a
 smartphone and a generic BLE app before the Raspberry Pi does. Since the
 ESP32 accepts only one central at a time, the Raspberry Pi can no longer
-connect. (cf.\ EoP Spoofing 2: squatting on the resource the server normally uses)
+connect. (EoP card: Denial of Service 6, Spoofing 2)
 
 \textbf{Vulnerability.} The ESP32 advertises permanently with its public
 address and accepts every central (\texttt{ble\_gap\_adv\_start()} without
@@ -320,20 +320,23 @@ deauthentication of the Wi-Fi or DNS manipulation).
 
 \textbf{Vulnerability.} \texttt{telegram\_send\_message()} sends every
 message with a single HTTPS request with a bounded timeout and returns an
-error. \todo{Check in task 27 whether the gateway repeats failed messages;
-if not, a failed warning is lost.}
+error. At the analysed commit, the module does not repeat failed messages,
+and the gateway main program, which would call it, is not yet integrated
+(\texttt{main.c} only starts and stops the logging). A failed reminder or
+warning is therefore lost unless the caller repeats it.
 
 \textbf{Assessment.} L = 2, I = 2, risk = 4. The LED feedback on the ESP32
 is not affected, but reminders and warnings about missed doses do not
 reach the patient.
 
-\textbf{Mitigation.} \todo{Open or partially mitigated, depending on
-task 27.} Possible measure: queue failed messages and repeat them.
+\textbf{Mitigation.} Not mitigated at the analysed commit. Planned for the
+integration of the gateway: keep failed messages in a queue and repeat them
+until the Telegram API is reachable again.
 
 \subsubsection*{R1 -- No persistent record (Repudiation)}
 \textbf{Threat.} Neither the patient nor the nursing staff can later prove
 whether a dose was taken or a warning was sent, and failed handshakes or
-other signs of an attack cannot be reconstructed.
+other signs of an attack cannot be reconstructed. (EoP card: Repudiation Q, Repudiation K)
 
 \textbf{Vulnerability.} Log messages are not stored permanently and
 contain no health data (Requirements 4.4 and 5.1). The only record of
@@ -347,7 +350,8 @@ protected log of events without health data would be possible.
 
 \subsubsection*{I1 -- Metadata on the BLE link (Information Disclosure)}
 \textbf{Threat.} An attacker records the BLE traffic, e.g.\ with a BLE
-sniffer, to derive information about the intake behaviour.
+sniffer, to derive information about the intake behaviour (design document,
+Threat 1).
 
 \textbf{Vulnerability.} The content of all messages after the handshake is
 encrypted with AES-256-GCM (Requirement 4.2). The 20-byte header
@@ -366,8 +370,7 @@ start-up message to a fixed size and encrypting the message type.
 
 \subsubsection*{S1 -- Anonymous connection to the ESP32 (Spoofing)}
 \textbf{Threat.} Any BLE central connects to the GATT server of the ESP32
-and writes to the characteristic. (EoP Spoofing 4: anonymous connection,
-because authentication is expected at a higher level)
+and writes to the characteristic. (EoP card: Spoofing 4)
 
 \textbf{Vulnerability.} The characteristic has the flags
 \texttt{BLE\_GATT\_CHR\_F\_WRITE}, \texttt{WRITE\_NO\_RSP} and
@@ -390,7 +393,7 @@ the security manager could be disabled to reduce the attack surface.
 \subsubsection*{S2 -- Impersonation of a device / man in the middle (Spoofing)}
 \textbf{Threat.} An attacker spoofs the BLE address of the ESP32 or acts as
 man in the middle, in order to send a forged schedule to the ESP32 or to
-read and change all messages.
+read and change all messages (design document, Threat 6). (EoP card: Spoofing 7, Information Disclosure 7)
 
 \textbf{Vulnerability.} The Raspberry Pi only connects to the configured
 address (Requirement 4.8), but BLE addresses can be spoofed.
@@ -405,8 +408,7 @@ handshake; invalid messages terminate the session \cite{securechannel}.
 
 \subsubsection*{S3 -- Guessing the PSK (Spoofing)}
 \textbf{Threat.} An attacker records one handshake and then tries one PSK
-after another offline, or repeats handshakes online. (EoP Spoofing 3: one
-credential after another, nothing to slow the attacker down)
+after another offline, or repeats handshakes online. (EoP card: Spoofing 3)
 
 \textbf{Vulnerability.} ClientHello and ServerHello including the
 HMAC-SHA-256 keyed with the PSK are sent in plain text, which allows an
@@ -425,7 +427,7 @@ ensured organisationally only.
 
 \subsubsection*{S4 -- Forged messages with a stolen bot token (Spoofing)}
 \textbf{Threat.} An attacker who obtains the bot token sends messages in
-the name of the bot, e.g.\ a false all-clear or misleading reminders.
+the name of the bot, e.g.\ a false all-clear or misleading reminders. (EoP card: Spoofing 8)
 
 \textbf{Vulnerability.} The token is stored in D2 and is part of the
 request URL. The patient cannot distinguish forged from genuine messages.
@@ -443,7 +445,7 @@ revoked via BotFather.
 \subsubsection*{T1 -- Modification or injection of BLE messages (Tampering)}
 \textbf{Threat.} An attacker changes the schedule or the time in the
 start-up message, or injects reports, so that the ESP32 evaluates wrongly
-or a missed dose is hidden (design document, Threat 2).
+or a missed dose is hidden (design document, Threat 2). (EoP card: Tampering 8)
 
 \textbf{Assessment.} L = 1, I = 3, risk = 3.
 
@@ -455,7 +457,7 @@ rejects invalid status values and intake indexes.
 
 \subsubsection*{T2 -- Replay of recorded BLE messages (Tampering)}
 \textbf{Threat.} An attacker replays recorded messages, e.g.\ an old
-start-up message or a ``taken'' result.
+start-up message or a ``taken'' result. (EoP card: Tampering 5)
 
 \textbf{Assessment.} L = 1, I = 3, risk = 3.
 
@@ -472,7 +474,7 @@ duplicate warning, never a lost one.
 of the Raspberry Pi with a wrong but formally valid time. The Raspberry Pi
 would send the reminders at the wrong time and transmit the wrong time to
 the ESP32 at every connection set-up (Requirement 1.4), which then
-evaluates the intake windows with it.
+evaluates the intake windows with it. (EoP card: Tampering 8)
 
 \textbf{Vulnerability.} The time synchronisation of the gateway
 (\texttt{time\_sync}) only checks whether the operating system considers
@@ -501,7 +503,7 @@ operating system.
 
 \subsubsection*{T4 -- Modification of the configuration file (Tampering)}
 \textbf{Threat.} An attacker with access to the Raspberry Pi changes the
-schedule, the tablet weight, the BLE address or the PSK.
+schedule, the tablet weight, the BLE address or the PSK. (EoP card: Tampering 6)
 
 \textbf{Assessment.} L = 1, I = 3, risk = 3. Access to the gateway account
 or root is required. A changed target weight leads to wrong evaluations.
@@ -527,7 +529,7 @@ document, threat without countermeasure 4).
 \subsubsection*{T6 -- Manipulation via the USB serial interface or the flash (Tampering)}
 \textbf{Threat.} A person with physical access erases the NVS in the
 calibration dialog (\texttt{ERASE}), calibrates with a wrong reference
-weight, or writes the flash directly with \texttt{esptool}.
+weight, or writes the flash directly with \texttt{esptool}. (EoP card: Tampering 6)
 
 \textbf{Assessment.} L = 1, I = 3, risk = 3. A wrong calibration factor
 falsifies all weights.
@@ -540,7 +542,7 @@ typing \texttt{REPLACE}.
 \subsubsection*{I2 -- Reading secrets from storage (Information Disclosure)}
 \textbf{Threat.} A person with physical access reads the PSK from the NVS
 of the ESP32, or the PSK, the bot token and the schedule from the SD card
-of the Raspberry Pi.
+of the Raspberry Pi. (EoP card: Information Disclosure 10, Spoofing 8)
 
 \textbf{Vulnerability.} NVS encryption, flash encryption and secure boot
 are not enabled in \texttt{sdkconfig.defaults}; the SD card is not
@@ -557,7 +559,7 @@ required.
 \subsubsection*{I3 -- Health data at Telegram (Information Disclosure)}
 \textbf{Threat.} The reminders contain medication names and quantities.
 They are processed by Telegram without end-to-end encryption and can be
-read by anyone with access to the phone or account of the patient.
+read by anyone with access to the phone or account of the patient. (EoP card: Information Disclosure 4)
 
 \textbf{Assessment.} L = 1, I = 3, risk = 3.
 
@@ -588,20 +590,21 @@ The Bluetooth stacks must be kept up to date.
 \textbf{Threat.} A memory error in the processing of received data (BLE
 reports, Telegram responses, configuration) gives the attacker the
 privileges of the gateway process, including access to the PSK and the
-bot token.
+bot token. (EoP card: Elevation of Privilege 6)
 
 \textbf{Assessment.} L = 1, I = 3, risk = 3. No such error is known.
 
 \textbf{Mitigation.} Partially mitigated: all received data are decoded
 with fixed sizes and length checks, the code is checked against MISRA C and
-with Cppcheck. \todo{State under which account the gateway runs (task 27).
-Recommended: a dedicated service account in the group \texttt{bluetooth},
-not root.}
+with Cppcheck. At the analysed commit, the gateway is not yet installed as a
+service, so the account it runs under is not defined. It should run under a
+dedicated service account that owns the configuration file and is a member
+of the group \texttt{bluetooth} (D-Bus access to BlueZ), not as root.
 
 \subsubsection*{S5 -- Forged Telegram server (Spoofing)}
 \textbf{Threat.} An attacker in the network redirects the HTTPS connection
 to a forged server, in order to read or suppress messages (design document,
-Threat 7).
+Threat 7). (EoP card: Information Disclosure 7)
 
 \textbf{Assessment.} L = 1, I = 2, risk = 2. A valid certificate for
 \texttt{api.telegram.org} would be required.
@@ -614,7 +617,7 @@ valid time (Requirement 4.10).
 
 \subsubsection*{I4 -- Health data in the log output (Information Disclosure)}
 \textbf{Threat.} Intake times, doses or weights appear in the log output
-of the ESP32 or the Raspberry Pi (design document, Threat 3).
+of the ESP32 or the Raspberry Pi (design document, Threat 3). (EoP card: Information Disclosure 8)
 
 \textbf{Assessment.} L = 1, I = 2, risk = 2.
 

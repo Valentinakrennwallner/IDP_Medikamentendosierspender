@@ -5,11 +5,13 @@
 
 \paragraph{ESP32.} The SBOM of the ESP32 firmware is generated with
 \texttt{esp-idf-sbom} by Espressif \cite{espidfsbom} (\espsbomtool) from the
-file \texttt{build/project\_description.json} of the firmware build. It
-contains the project itself, ESP-IDF, the toolchain and every ESP-IDF
-component of the build, including the components and libraries that the
-framework adds automatically (e.g.\ FreeRTOS, newlib, the Bluetooth
-controller library), in total \espsbompackages{} packages in SPDX format.
+file \texttt{build/project\_description.json} of the firmware build. With
+the options \texttt{--rem-unused} and \texttt{--rem-config}, it contains
+only the packages related to the firmware: the project itself, ESP-IDF, the
+toolchain and every linked ESP-IDF component, including the components and
+libraries that the framework adds automatically (e.g.\ FreeRTOS, newlib,
+the Bluetooth controller library), in total \espsbompackages{} packages in
+SPDX format.
 The known vulnerabilities are determined with \texttt{esp-idf-sbom check}
 against the National Vulnerability Database (NVD) \cite{nvd}. The tool
 distinguishes CVEs that affect the firmware (``found'') from CVEs that
@@ -23,9 +25,17 @@ libraries pulled in indirectly, e.g.\ by libcurl) and the Ubuntu package
 and version of each library (\texttt{dpkg -S}, \texttt{dpkg-query}). In
 addition, the runtime components that the gateway uses without linking them
 (BlueZ daemon, Linux kernel, NTP client) were read on the Raspberry Pi
-itself (\texttt{bluetoothd --version}, \texttt{uname -r}, \texttt{chronyd --version}). The known vulnerabilities of the packages are determined with grype
-\cite{grype} (version \pigrype), which matches the packages against the
-Ubuntu security data \cite{ubuntucve}.
+itself (\texttt{bluetoothd --version}, \texttt{uname -r},
+\texttt{chronyd --version}, package versions with \texttt{dpkg-query}). The
+known vulnerabilities of all these packages, including the runtime
+components, are determined with grype \cite{grype} (version \pigrype),
+which matches the packages against the Ubuntu security data
+\cite{ubuntucve}. For the kernel, Ubuntu assigns a CVE to a very large
+number of fixes, most of them in drivers and subsystems that are not used on
+the Raspberry Pi. The ranking is therefore limited to the CVEs of the
+Bluetooth subsystem (description mentions Bluetooth), because only this part
+of the kernel is reachable from outside via the radio link (TB1); the total
+number of kernel CVEs is given for completeness.
 
 \paragraph{Risk score.} The CVSS base score of each CVE (from the NVD) is
 used as its risk score; CVEs with the same score are ordered by their EPSS
@@ -83,9 +93,9 @@ Gateway (own code) & \texttt{\scriptsize\analysedcommit} & & \texttt{medication\
 \inputrows{generated/pi_sbom.tex}
 \midrule
 \multicolumn{4}{l}{\textit{Runtime components on the Raspberry Pi (not linked)}} \\
-BlueZ (bluetoothd) & 5.85 & bluez & BLE central role, GATT client over D-Bus \\
-Linux kernel & 7.0.0-1020-raspi & linux-raspi & Bluetooth subsystem (HCI, L2CAP, ATT) \\
-chrony (NTP client) & 4.8 & chrony & System time synchronisation with NTS \\
+BlueZ (bluetoothd) & 5.85-4ubuntu0.4 & bluez & BLE central role, GATT client over D-Bus \\
+Linux kernel (linux-image-7.0.0-1020-raspi) & 7.0.0-1020.20 & linux-raspi & Bluetooth subsystem (HCI, L2CAP, ATT) \\
+chrony (NTP client) & 4.8-2ubuntu1 & chrony & System time synchronisation with NTS \\
 Ubuntu Server & 26.04.1 LTS (arm64) & & Operating system \\
 \bottomrule
 \caption{Ubuntu packages loaded by the gateway binary and runtime components}
@@ -113,7 +123,8 @@ found and \espcveexcluded{} CVEs as excluded by Espressif
 }
 
 \paragraph{Raspberry Pi.} grype reports \picves{} CVEs in \picvepackages{}
-of the packages (Table~\ref{tab:cve_pi}). Ubuntu rates all of them as
+of the packages (Table~\ref{tab:cve_pi}); for the kernel, \pikernelbtcves{} of
+\pikernelcves{} CVEs concern the Bluetooth subsystem and are listed. Ubuntu rates all of them as
 medium or low and has not released a fix for any of them at the time of
 the scan (\piscandate).
 

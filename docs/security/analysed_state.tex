@@ -45,5 +45,15 @@ the design document (for example OpenSSL instead of Mbed TLS on the
 Raspberry Pi), the deviation is documented in the repository, and this
 document describes the implemented state.
 
-\todo{If the end-to-end test with both devices was not completed at the
-analysed commit, state this here.}
+\paragraph{State of the implementation.} At the analysed commit, the
+ESP32 firmware is implemented, and most of its functions were tested on the
+hardware without the Raspberry Pi. On the Raspberry Pi, the transport and
+security modules (\texttt{ble}, \texttt{secure\_channel},
+\texttt{notifications}, \texttt{logging}) are implemented and covered by
+host tests; configuration loading, schedule, reminders and the NTP
+integration are partially implemented, the alert mapping is open, and the
+modules are not yet combined in the main program. The end-to-end test with
+both devices is still pending. The SBOM of the gateway is nevertheless
+complete, because the binary already links all libraries of the modules.
+Statements that depend on the integration are marked as such in
+Section~\ref{sec:stride} (Threats D3 and E2).

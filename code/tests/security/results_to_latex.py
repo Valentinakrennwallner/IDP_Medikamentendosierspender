@@ -157,8 +157,19 @@ def raspberry_pi(pi, out, facts):
         scores += [c["metrics"]["baseScore"] for r in related for c in r.get("cvss", [])]
         epss = max([e.get("epss", 0) for e in vuln.get("epss", [])], default=0)
         desc = related[0].get("description") if related else vuln.get("description")
-        rows.append((max(scores, default=-1.0), epss, vuln["id"], artifact["name"],
+        name = artifact["name"]
+        if name.startswith("linux-image-"):
+            name = "linux-raspi (kernel)"
+        rows.append((max(scores, default=-1.0), epss, vuln["id"], name,
                      vuln.get("severity", ""), vuln.get("fix", {}).get("state", ""), desc))
+    # Kernel: Ubuntu assigns many CVEs to the kernel package; only the
+    # Bluetooth subsystem is reachable from outside (TB1), so only those are
+    # listed and ranked (the total is given in the text).
+    kernel = [r for r in rows if r[3].startswith("linux-")]
+    facts["pikernelcves"] = str(len(kernel))
+    rows = [r for r in rows if not r[3].startswith("linux-")
+            or "bluetooth" in (r[6] or "").lower()]
+    facts["pikernelbtcves"] = str(len([r for r in rows if r[3].startswith("linux-")]))
     rows.sort(key=lambda r: (-r[0], -r[1], r[2]))
     facts["picves"] = str(len(rows))
     facts["picvepackages"] = str(len({r[3] for r in rows}))

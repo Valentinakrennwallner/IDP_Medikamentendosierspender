@@ -91,7 +91,7 @@ flavour, so TLS to the Telegram API is handled by OpenSSL, not by GnuTLS.
 \textbf{Package} & \textbf{Version} & \textbf{Source} & \textbf{Loaded libraries} \\
 \midrule
 \endhead
-Gateway (own code) & \texttt{\scriptsize\analysedcommit} & & \texttt{medication\_dispenser\_gateway} \\
+Gateway (own code) & see Table~\ref{tab:state} & & \texttt{medication\_dispenser\_gateway} \\
 \inputrows{generated/pi_sbom.tex}
 \midrule
 \multicolumn{4}{l}{\textit{Runtime components on the Raspberry Pi (not linked)}} \\
@@ -112,14 +112,14 @@ found and \espcveexcluded{} CVEs as excluded by Espressif
 (Table~\ref{tab:cve_esp32}). Both found CVEs concern NimBLE.
 
 {\footnotesize
-\begin{longtable}{L{2.3cm}L{2.9cm}L{0.8cm}L{1.3cm}L{6.6cm}}
+\begin{longtable}{L{6.4cm}L{5.6cm}L{0.9cm}L{1.6cm}}
 \toprule
-\textbf{CVE} & \textbf{Package} & \textbf{CVSS} & \textbf{Status} & \textbf{Description / justification of the exclusion (abbreviated)} \\
+\textbf{CVE} & \textbf{Package} & \textbf{CVSS} & \textbf{Status} \\
 \midrule
 \endhead
 \inputrows{generated/esp_cves.tex}
 \bottomrule
-\caption{CVEs reported for the ESP32 firmware: found CVEs first, then excluded CVEs, each ordered by CVSS base score}
+\caption{CVEs reported for the ESP32 firmware: found CVEs first, then excluded CVEs, each ordered by CVSS base score; CVEs without a published score are combined per package. The justifications of the exclusions are given in \texttt{cves.json} of the scan and summarised in Section~\ref{sec:sbom_excluded}.}
 \label{tab:cve_esp32}
 \end{longtable}
 }
@@ -136,7 +136,7 @@ listed in Appendix~\ref{app:kernel_cves}. Ubuntu has not yet released a fix
 for any of them.
 
 {\footnotesize
-\begin{longtable}{L{2.4cm}L{2.5cm}L{0.8cm}L{1.3cm}L{6.9cm}}
+\begin{longtable}{L{2.9cm}L{2.5cm}L{0.8cm}L{1.6cm}L{6.3cm}}
 \toprule
 \textbf{CVE} & \textbf{Package} & \textbf{CVSS} & \textbf{Ubuntu} & \textbf{Description (abbreviated)} \\
 \midrule

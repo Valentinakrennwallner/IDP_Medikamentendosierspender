@@ -22,7 +22,10 @@ mocks, ESP-IDF and system headers are excluded from the report. \\
 Configuration & \texttt{compile\_commands.json} of the ESP32 build (ESP-IDF v5.5.6) and of the Raspberry Pi build \\
 Options & \texttt{--enable=warning,style,performance,portability --std=c11 --inline-suppr};
 only messages about headers not found are suppressed
-(\texttt{missingInclude}, \texttt{missingIncludeSystem}) \\
+(\texttt{missingInclude}, \texttt{missingIncludeSystem}). The checks
+\texttt{unusedFunction} and \texttt{information} are not enabled: at the
+analysed commit the gateway modules are not yet called from \texttt{main.c},
+so every function of the gateway would be reported as unused. \\
 Commit & \texttt{\analysedcommit} \\
 \bottomrule
 \end{tabularx}
@@ -37,17 +40,18 @@ The severity reported by Cppcheck is used as the risk score
 severity, findings that can affect the run-time behaviour are ranked before
 purely stylistic findings, and findings of the same kind are assessed
 together. In total, Cppcheck reports \scatotal{} findings: ESP32
-\scaesp, Raspberry Pi \scarpi{} (Table~\ref{tab:sca_findings}).
+\scaesp, Raspberry Pi \scarpi{}. Table~\ref{tab:sca_findings} lists them
+grouped into \scagroups{} finding types.
 
 {\footnotesize
-\begin{longtable}{L{0.5cm}L{1cm}L{4.6cm}L{0.9cm}L{3.4cm}L{4.2cm}}
+\begin{longtable}{L{0.4cm}L{3.8cm}L{0.8cm}L{1.1cm}L{4.6cm}L{2.8cm}}
 \toprule
-\textbf{No.} & \textbf{Dev.} & \textbf{File:line} & \textbf{Sev.} & \textbf{ID} & \textbf{Message} \\
+\textbf{No.} & \textbf{ID (count)} & \textbf{Sev.} & \textbf{Dev.} & \textbf{Locations (file:line)} & \textbf{Message} \\
 \midrule
 \endhead
 \inputrows{generated/cppcheck.tex}
 \bottomrule
-\caption{All Cppcheck findings, ordered by severity}
+\caption{All Cppcheck findings, grouped by type and ordered by severity. Paths are relative to \texttt{code/esp32/components/}, \texttt{code/esp32/} and \texttt{code/raspberry-pi/src/}.}
 \label{tab:sca_findings}
 \end{longtable}
 }
@@ -58,7 +62,7 @@ For each of the five findings with the highest risk score: Is it a false
 positive for this project, and why? If not, how would it have to be
 addressed?
 
-\paragraph{1. autoVariables (error), \texttt{bluez\_central.c:1549} and \texttt{:1555} (Raspberry Pi).}
+\paragraph{1. autoVariables (error, No.~1), \texttt{bluez\_central.c:1549} and \texttt{:1555} (Raspberry Pi).}
 \texttt{ble\_central\_send()} puts the address of the local variable
 \texttt{request} into the send queue of the BLE worker
 (\texttt{central->send\_head}, \texttt{send\_tail}). Cppcheck warns because

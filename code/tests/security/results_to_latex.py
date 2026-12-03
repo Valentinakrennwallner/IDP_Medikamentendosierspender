@@ -125,12 +125,19 @@ def esp32(esp, out, facts):
     facts["espcvepackages"] = str(data.get("cves_summary", {}).get("packages_count", ""))
     records.sort(key=lambda r: (r["vulnerable"] != "YES", -score(r["cvss_base_score"]), r["cve_id"]))
     lines = []
-    for r in records:
+    scored = [r for r in records if score(r["cvss_base_score"]) >= 0]
+    for r in scored:
         status = "found" if r["vulnerable"] == "YES" else "excluded"
-        reason = r["cve_desc"] if status == "found" else (r["exclude_reason"] or r["cve_desc"])
-        lines.append(
-            f"{tex(r['cve_id'])} & {tex(r['pkg_name'])} {tex(r['pkg_version'])} & "
-            f"{fmt_score(score(r['cvss_base_score']))} & {status} & {tex(first_sentence(reason, 90))} \\\\\n")
+        lines.append(f"{tex(r['cve_id'])} & {tex(r['pkg_name'])} {tex(r['pkg_version'])} & "
+                     f"{fmt_score(score(r['cvss_base_score']))} & {status} \\\\\n")
+    # CVEs without a CVSS score: one row per package (as in the NVD, no score published)
+    unscored = defaultdict(list)
+    for r in records:
+        if score(r["cvss_base_score"]) < 0:
+            status = "found" if r["vulnerable"] == "YES" else "excluded"
+            unscored[(r["pkg_name"], r["pkg_version"], status)].append(r["cve_id"])
+    for (name, version, status), cves in sorted(unscored.items()):
+        lines.append(f"{tex(', '.join(sorted(cves)))} & {tex(name)} {tex(version)} & -- & {status} \\\\\n")
     (out / "esp_cves.tex").write_text("".join(lines))
 
 
@@ -188,7 +195,7 @@ def raspberry_pi(pi, out, facts):
     facts["picves"] = str(len(rows))
     facts["picvepackages"] = str(len({r[3] for r in rows}))
     (out / "pi_cves.tex").write_text("".join(
-        f"{tex(cve)} & {tex(pkg)} & {fmt_score(sc)} & {tex(sev)} & {tex(first_sentence(desc, 90))} \\\\\n"
+        f"{tex(cve)} & {tex(pkg)} & {fmt_score(sc)} & {tex(sev)} & {tex(first_sentence(desc, 38))} \\\\\n"
         for sc, _, cve, pkg, sev, _, desc in rows))
     (out / "pi_kernel_cves.tex").write_text("".join(
         f"{tex(cve)} & {fmt_score(sc)} & {tex(fixed or 'not fixed')} & {tex(kernel_summary(desc))} \\\\\n"
@@ -212,10 +219,32 @@ def cppcheck(results, out, facts):
     rows.sort(key=lambda dr: (rank.get(dr[1]["severity"], 99), dr[1]["id"], dr[0],
                               dr[1]["file"], int(dr[1]["line"] or 0)))
     facts["scatotal"] = str(len(rows))
-    (out / "cppcheck.tex").write_text("".join(
-        f"{i} & {device} & \\texttt{{{tex(short_path(r['file'])).replace('/', '/{}\\allowbreak{}')}:{r['line']}}} & {tex(r['severity'])} & "
-        f"{tex(r['id'])} & {tex(r['message'])} \\\\\n"
-        for i, (device, r) in enumerate(rows, 1)))
+    # one row per finding type (severity, id); locations of all occurrences
+    groups = {}
+    for device, r in rows:
+        key = (r["severity"], r["id"])
+        groups.setdefault(key, []).append((device, r))
+    lines = []
+    for i, ((severity, fid), items) in enumerate(groups.items(), 1):
+        by_file = {}
+        for device, r in items:
+            path = short_path(r["file"])
+            for prefix in ("code/esp32/components/", "code/esp32/", "code/raspberry-pi/src/", "code/"):
+                if path.startswith(prefix):
+                    path = path[len(prefix):]
+                    break
+            by_file.setdefault(path, []).append(r["line"])
+        places = [f"{path}:{', '.join(lines_)}" for path, lines_ in by_file.items()]
+        messages = {r["message"] for _, r in items}
+        message = items[0][1]["message"] if len(messages) == 1 else \
+            re.sub(r"'[^']*'", "'...'", items[0][1]["message"])
+        message = message.split(". However")[0]
+        devices = ", ".join(sorted({d for d, _ in items}))
+        where = "; ".join(tex(p) for p in places).replace("/", "/{}\\allowbreak{}")
+        lines.append(f"{i} & {tex(fid)} \\newline ({len(items)}$\\times$) & {tex(severity)} & {devices} & "
+                     f"\\texttt{{{where}}} & {tex(message)} \\\\\n")
+    facts["scagroups"] = str(len(groups))
+    (out / "cppcheck.tex").write_text("".join(lines))
 
 
 def main():

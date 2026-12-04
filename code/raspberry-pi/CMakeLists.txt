@@ -37,6 +37,7 @@ add_executable(medication_dispenser_gateway
     src/notifications/telegram.c
     src/schedule/schedule.c
     src/logging/logging.c
+    src/alerts/alerts.c
     ../protocol/src/startup_message.c
     ../protocol/src/report_message.c
 )
@@ -431,6 +432,20 @@ if(BUILD_TESTING)
         -Wpedantic
     )
     add_test(NAME message_dispatch_tests COMMAND message_dispatch_test)
+
+    add_executable(alerts_test
+        test/alerts_test.c
+        src/alerts/alerts.c
+    )
+    target_include_directories(alerts_test PRIVATE
+        ../protocol/include
+    )
+    target_compile_options(alerts_test PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+    add_test(NAME alerts_tests COMMAND alerts_test)
 
     add_executable(secure_channel_test
         test/secure_channel_test.c

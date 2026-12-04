@@ -49,6 +49,12 @@ returning nonzero without callbacks, and the report sequence rule (first
 report after start, duplicates, distance 127/128, seq `0` reset, wrap from 255
 to 1).
 
+`alerts_tests` (`alerts_test.c`) check the mapping of events to Telegram
+warnings: every RESULT status (taken and not yet taken without warning),
+active and cleared faults, FAULT statuses in a RESULT and RESULT statuses in
+a FAULT, invalid values, and that every text exists, is distinct, matches its
+event, is plain ASCII and contains no digits or `%` (Requirement 4.5).
+
 The startup-transfer tests cover the schedule/time payload, rejection of
 invalid schedules or unsynchronized time, and the size limit of one protected
 message. The HX711 weighing tests live in `../../esp32/test`.

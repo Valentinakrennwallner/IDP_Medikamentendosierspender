@@ -55,7 +55,7 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 | 23 | Schedule build | Pi | partial |
 | 24 | Reminders | Pi | partial |
 | 25 | NTP integration | Pi | partial |
-| 26 | Alert mapping | Pi | open |
+| 26 | Alert mapping | Pi | done (Johannes) - host-tested; wired into main in task 27 |
 | 27 | Gateway main | Pi | open |
 | 28 | Loopback integration test | verification | open |
 | 29 | Interop CI script | verification | partial |
@@ -63,7 +63,7 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 | 31 | Hardware test plan | verification | open |
 | 32 | Crypto review package | verification | open |
 
-Summary: 19 done, 6 partial, 0 in progress, 7 open.
+Summary: 20 done, 6 partial, 0 in progress, 6 open.
 
 Suggested order: finish the dosing logic (1, 12–14), then the ESP32 sensor
 path (8–11), then wire both applications (20, 21 and 22–27), then verification.
@@ -386,12 +386,15 @@ Raspberry Pi NTP integration. Implement the time_sync_ops_t callbacks against th
 
 - Note: the time_sync logic exists with tests; the real NTP callbacks and the thread are missing.
 
-### 26. Alert mapping — open
+### 26. Alert mapping — done (Johannes)
 Prompt (original, unchanged):
 
 ```text
 Raspberry Pi Alert mapping. Map events to Telegram messages: NTP failure, bad config, sensor fault, filling error, deviation, missed dose, device unreachable (1.2, 1.6, 2.6, 2.10, 2.13, 3.5). Use minimal text with no weights.
 ```
+
+- Done: `code/raspberry-pi/src/alerts` (`alert_from_result()`, `alert_from_fault()`, `alert_text()`), fixed German ASCII texts without digits, weights or names; tests in `code/raspberry-pi/test/alerts_test.c` (`alerts_tests`).
+- Follow-up for task 27: call the module from the dispatcher callbacks, `time_sync` and `schedule_load()`; send with `telegram_send_message_with_time()`; repeat failed messages (Threat D3 of the security document); use `alert_text(ALERT_DEVICE_UNREACHABLE)` for the heartbeat monitor instead of the English text in `telegram_heartbeat_timeout_alert()`.
 
 ### 27. Gateway main — open
 Prompt (original, unchanged):

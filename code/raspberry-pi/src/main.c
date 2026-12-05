@@ -1,3 +1,17 @@
+/*
+ * Gateway main program of the Raspberry Pi (see src/gateway/README.md).
+ *
+ * Deviations from the Design Document:
+ * - Chapter 6, Section 6.1, Requirement 1.10: if the ESP32 BLE address, the
+ *   pre-shared key or the Telegram credentials are missing or invalid in the
+ *   configuration file, the gateway stops without a Telegram warning,
+ *   because no warning can be sent without a valid bot token and chat id.
+ *   The warning is sent for an invalid schedule.
+ * - Chapter 3 (Raspberry Pi flowchart): the BLE connection is started
+ *   before a valid time is available; only the transmission of the schedule
+ *   and the time (STARTUP) waits for a valid time (Requirements 1.2 and
+ *   1.4).
+ */
 #include <signal.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -5,6 +19,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+#include <openssl/crypto.h>
 
 #include "alerts/alerts.h"
 #include "ble/bluez_central.h"
@@ -285,7 +301,8 @@ static int main_start_ble(gateway_t *state)
             result = 0;
         }
     }
-    (void)memset(ble_config.psk, 0, sizeof(ble_config.psk));
+    /* OPENSSL_cleanse() cannot be removed by the compiler as a dead store. */
+    OPENSSL_cleanse(ble_config.psk, sizeof(ble_config.psk));
 
     return result;
 }

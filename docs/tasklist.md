@@ -56,14 +56,14 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 | 24 | Reminders | Pi | partial |
 | 25 | NTP integration | Pi | partial |
 | 26 | Alert mapping | Pi | done (Johannes) - host-tested; wired into main in task 27 |
-| 27 | Gateway main | Pi | open |
+| 27 | Gateway main | Pi | in progress (Johannes) - step 1 of 5 done |
 | 28 | Loopback integration test | verification | open |
 | 29 | Interop CI script | verification | partial |
 | 30 | Traceability matrix | verification | open |
 | 31 | Hardware test plan | verification | open |
 | 32 | Crypto review package | verification | open |
 
-Summary: 20 done, 6 partial, 0 in progress, 6 open.
+Summary: 20 done, 6 partial, 1 in progress, 5 open.
 
 Suggested order: finish the dosing logic (1, 12–14), then the ESP32 sensor
 path (8–11), then wire both applications (20, 21 and 22–27), then verification.
@@ -396,12 +396,15 @@ Raspberry Pi Alert mapping. Map events to Telegram messages: NTP failure, bad co
 - Done: `code/raspberry-pi/src/alerts` (`alert_from_result()`, `alert_from_fault()`, `alert_text()`), fixed German ASCII texts without digits, weights or names; tests in `code/raspberry-pi/test/alerts_test.c` (`alerts_tests`).
 - Follow-up for task 27: call the module from the dispatcher callbacks, `time_sync` and `schedule_load()`; send with `telegram_send_message_with_time()`; repeat failed messages (Threat D3 of the security document); use `alert_text(ALERT_DEVICE_UNREACHABLE)` for the heartbeat monitor instead of the English text in `telegram_heartbeat_timeout_alert()`.
 
-### 27. Gateway main — open
+### 27. Gateway main — in progress (Johannes)
 Prompt (original, unchanged):
 
 ```text
 Raspberry Pi Gateway main. Wire main(): logging, config, time sync, BLE central, startup transfer after the 'connected' event (1.4), dispatcher, reminders. Stop operation while time is invalid. Add clean shutdown with last-valid-time saved.
 ```
+
+- Plan in five steps: (1) device configuration loader, (2) NTP integration through chrony in its own thread with last valid time (completes task 25), (3) Telegram sending in its own thread with a queue and retries (Threat D3), (4) wiring of `main()`, (5) end-to-end test with ESP32, scale and Pi.
+- Step 1 done: `code/raspberry-pi/src/config` reads `ble_address`, `psk_hex` and `telegram` from the configuration file (they were not read by any module before; `schedule_parse()` ignores them), with the mode-600 check, placeholder rejection and the same trivial-key rule as the ESP32; tests in `device_config_test.c` (`device_config_tests`).
 
 - Note: `main()` only starts logging.
 

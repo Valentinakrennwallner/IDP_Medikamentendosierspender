@@ -76,3 +76,14 @@ accepted, drop counting and the drop report, that an output failure switches
 logging off, that the start-up message is always the first line while four
 threads log at once, and the init/shutdown lifecycle. Every wait is bounded,
 and ctest adds a 60 s timeout.
+
+`device_config_tests` (`device_config_test.c`) check the device configuration
+loader: a valid configuration (address, key bytes, token, chat id), lower-case
+addresses stored in upper case, rejected placeholder, broadcast and malformed
+addresses, keys of wrong length, with non-hex characters or trivial patterns
+(all equal, counting up or down, also across 0xFF), placeholder and malformed
+tokens and chat ids, missing members and wrong types, broken JSON, the example
+file (placeholders only), and the file checks of `device_config_load()`
+(mode 600 accepted, group or other access, symbolic link, empty, missing file
+and directory rejected). After every error the output must be all zeros
+(Requirements 4.6, 4.7 and 4.8).

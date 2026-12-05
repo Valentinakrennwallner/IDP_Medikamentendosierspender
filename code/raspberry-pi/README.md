@@ -13,6 +13,9 @@ message with the software version (`0.1.0`, set by `project(... VERSION)` in
 it to a dispenser:
 
 - `schedule`: load and validate the daily schedule and calculate target weights.
+- `config`: load and validate the device settings (ESP32 Bluetooth address,
+  pre-shared key, Telegram credentials) from the configuration file.
+- `alerts`: map events to the fixed Telegram warning texts.
 - `time_sync`: startup/hourly sync policy, failure recovery, and last-valid-time
   persistence. The gateway must provide callbacks connected to the host NTP
   service and Telegram alert delivery.

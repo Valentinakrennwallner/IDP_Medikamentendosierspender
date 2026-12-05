@@ -286,7 +286,7 @@ headers are given to cppcheck.
 | 21.6 | 4 | Fix, or deviate for `time_sync.c`, which persists the last valid time with file I/O. Fixed in `main.c` (2026-11-20); the logging module writes with `write()` and formats numbers itself, without `<stdio.h>`. | `bluez_central.c:10`, `telegram.c:9`, `time_sync.c:5` |
 | 21.10 | 3 | Covered by the record "Required deviation: Rule 21.10" above (2026-11-20, approval pending). Findings stay visible in the screening. | `bluez_central.c:14`, `telegram.c:12`, `logging.c:27` |
 | 21.1 | 1 | Fix: pass `_POSIX_C_SOURCE` as a compile definition in CMake instead of `#define`. | `bluez_central.c:1` |
-| 22.10 | 2 | Probably a false positive: `errno` is tested right after `strtoimax()` and `write()`, which set it; `errno` is set to zero before each call. Needs review. | `time_sync.c:184`, `logging.c:101` |
+| 22.10 | 3 | Probably a false positive: `errno` is tested right after `strtoimax()`, `write()` and `read()`, which set it (POSIX `read()` and `write()` set `errno` when they return -1, and `errno` is only read in that case). Needs review. | `time_sync.c:184`, `logging.c:101`, `device_config.c` (`device_config_read_all()`, task 27) |
 | 21.5 | 1 | Covered by the record "Required deviation: Rule 21.5" above (2026-11-20, approval pending). Findings stay visible in the screening. | `logging.c:25` |
 | 7.4 | 5 | Probably a false positive: `char x[] = "..."` copies the literal into an array. Needs review. | `secure_channel.c:118`, `:119`, `:152`, `:191`, `:263` |
 | 7.2 | 1 | Artefact: `UINT64_C()` adds the suffix once `<stdint.h>` is visible. | `startup_message.c:16` |

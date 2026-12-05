@@ -87,3 +87,16 @@ file (placeholders only), and the file checks of `device_config_load()`
 (mode 600 accepted, group or other access, symbolic link, empty, missing file
 and directory rejected). After every error the output must be all zeros
 (Requirements 4.6, 4.7 and 4.8).
+
+`time_service_tests` (`time_service_test.c`) check the kernel clock decision
+of `ntp_clock` (error state, `STA_UNSYNC`, maximum error at and below 16 s,
+times before 2026, the real kernel query of the host) and the time thread of
+`time_service` with a controllable fake clock: a successful attempt makes the
+time valid, returns 60 min and saves it; losing the kernel sync makes the
+time invalid at once; three failures 30 s apart stop operation and alert
+exactly once, further attempts every 5 min do not alert again, a later
+success resumes; a saved time is loaded and used for the certificate check
+before the first synchronisation; the thread makes its first attempt at once
+and stops within 2 s although it waits 60 min, and stop saves the time;
+invalid arguments (Requirements 1.1-1.4 and 4.10). The test also runs
+without errors under ThreadSanitizer.

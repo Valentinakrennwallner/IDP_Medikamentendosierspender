@@ -54,16 +54,16 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 | 22 | Config loader | Pi | partial |
 | 23 | Schedule build | Pi | partial |
 | 24 | Reminders | Pi | partial |
-| 25 | NTP integration | Pi | partial |
+| 25 | NTP integration | Pi | done (Johannes, with task 27 step 2) |
 | 26 | Alert mapping | Pi | done (Johannes) - host-tested; wired into main in task 27 |
-| 27 | Gateway main | Pi | in progress (Johannes) - step 1 of 5 done |
+| 27 | Gateway main | Pi | in progress (Johannes) - steps 1-2 of 5 done |
 | 28 | Loopback integration test | verification | open |
 | 29 | Interop CI script | verification | partial |
 | 30 | Traceability matrix | verification | open |
 | 31 | Hardware test plan | verification | open |
 | 32 | Crypto review package | verification | open |
 
-Summary: 20 done, 6 partial, 1 in progress, 5 open.
+Summary: 21 done, 5 partial, 1 in progress, 5 open.
 
 Suggested order: finish the dosing logic (1, 12–14), then the ESP32 sensor
 path (8–11), then wire both applications (20, 21 and 22–27), then verification.
@@ -377,14 +377,15 @@ Raspberry Pi Reminders. Add schedule_check_due() and the reminder text (names an
 
 - Note: `schedule_check_due()` and `schedule_format_reminder()` exist. Check and close.
 
-### 25. NTP integration — partial
+### 25. NTP integration — done (Johannes, with task 27 step 2)
 Prompt (original, unchanged):
 
 ```text
 Raspberry Pi NTP integration. Implement the time_sync_ops_t callbacks against the host NTP service, run the time_sync_step loop in its own thread, and load/save the last valid time (1.1–1.3, 4.10).
 ```
 
-- Note: the time_sync logic exists with tests; the real NTP callbacks and the thread are missing.
+- Done: `ntp_clock.c` (callbacks from the kernel clock state, `ntp_adjtime()`, the source of `timedatectl`) and `time_service.c` (policy of `time_sync` in its own thread, locked reads, last valid time loaded at start and saved after every sync and at stop) in `code/raspberry-pi/src/time_sync`; tests in `time_service_test.c` (`time_service_tests`).
+- Follow-up: started by `main()` in task 27, step 4; start the gateway after `time-sync.target`.
 
 ### 26. Alert mapping — done (Johannes)
 Prompt (original, unchanged):
@@ -405,6 +406,7 @@ Raspberry Pi Gateway main. Wire main(): logging, config, time sync, BLE central,
 
 - Plan in five steps: (1) device configuration loader, (2) NTP integration through chrony in its own thread with last valid time (completes task 25), (3) Telegram sending in its own thread with a queue and retries (Threat D3), (4) wiring of `main()`, (5) end-to-end test with ESP32, scale and Pi.
 - Step 1 done: `code/raspberry-pi/src/config` reads `ble_address`, `psk_hex` and `telegram` from the configuration file (they were not read by any module before; `schedule_parse()` ignores them), with the mode-600 check, placeholder rejection and the same trivial-key rule as the ESP32; tests in `device_config_test.c` (`device_config_tests`).
+- Step 2 done (completes task 25): `ntp_clock` and `time_service` in `code/raspberry-pi/src/time_sync`, see task 25.
 
 - Note: `main()` only starts logging.
 

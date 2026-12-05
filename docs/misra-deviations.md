@@ -168,6 +168,8 @@ time on the Raspberry Pi. There is no POSIX way to read a clock or to get
 | `code/raspberry-pi/src/ble/bluez_central.c` | `clock_gettime(CLOCK_MONOTONIC)` |
 | `code/raspberry-pi/src/notifications/telegram.c` | `time_t` certificate verification time |
 | `code/raspberry-pi/src/logging/logging.c` | `clock_gettime(CLOCK_REALTIME)`, `gmtime_r()` |
+| `code/raspberry-pi/src/time_sync/ntp_clock.c` | `clock_gettime(CLOCK_REALTIME)` for the NTP-synchronised time (Requirement 1.1; task 27) |
+| `code/raspberry-pi/src/time_sync/time_service.c` | `clock_gettime(CLOCK_MONOTONIC)` and `struct timespec` for the wait of the synchronisation thread (Requirements 1.1-1.3; task 27) |
 
 The ESP32 code and the shared `code/protocol` code are not covered. Any
 other file that includes `<time.h>` needs this record to be updated first.
@@ -191,9 +193,14 @@ runs on the ESP32 and does not depend on these files.
 - Every `clock_gettime()` and `gmtime_r()` result is checked. On failure,
   `bluez_central.c` returns 0 ms, `logging.c` prints the fixed timestamp
   `0000-00-00T00:00:00Z`, and `telegram.c` refuses to send with a
-  verification time that is not positive.
+  verification time that is not positive. `ntp_clock.c` reports "not
+  synchronised" (no schedule, no reminders), and `time_service.c` waits for
+  the stop request instead of looping without a wait.
 - Timers use `CLOCK_MONOTONIC`, which NTP corrections do not move. The wall
-  clock is only used for the certificate check and log timestamps.
+  clock is only used for the certificate check, log timestamps and, in
+  `ntp_clock.c`, as the synchronised time itself, which is accepted only
+  while the kernel reports the clock as NTP-synchronised and not before
+  2026.
 - The gateway targets 64-bit Ubuntu Server on the Raspberry Pi 4B, where
   `time_t` has 64 bits (no year-2038 overflow).
 - The screening keeps reporting every 21.10 finding; a finding in a file

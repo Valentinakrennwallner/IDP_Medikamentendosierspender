@@ -34,6 +34,8 @@ add_executable(medication_dispenser_gateway
     src/ble/message_dispatch.c
     src/secure_channel/secure_channel.c
     src/time_sync/time_sync.c
+    src/time_sync/ntp_clock.c
+    src/time_sync/time_service.c
     src/notifications/telegram.c
     src/schedule/schedule.c
     src/logging/logging.c
@@ -42,10 +44,14 @@ add_executable(medication_dispenser_gateway
     ../protocol/src/startup_message.c
     ../protocol/src/report_message.c
 )
-# device_config.c needs POSIX declarations (open() flags, fstat(), geteuid())
-# and gets them from here instead of a reserved-macro #define in the source
+# device_config.c, ntp_clock.c and time_service.c need POSIX declarations
+# (open() flags, fstat(), geteuid(), clock_gettime(),
+# pthread_condattr_setclock()) and get them from here instead of a reserved-macro #define in the source
 # (MISRA C:2012 Rule 21.1).
-set_source_files_properties(src/config/device_config.c PROPERTIES
+set_source_files_properties(src/config/device_config.c
+    src/time_sync/ntp_clock.c
+    src/time_sync/time_service.c
+    PROPERTIES
     COMPILE_DEFINITIONS _POSIX_C_SOURCE=200809L
 )
 target_include_directories(medication_dispenser_gateway PRIVATE
@@ -472,6 +478,23 @@ if(BUILD_TESTING)
     )
     target_link_libraries(device_config_test PRIVATE PkgConfig::JSONC)
     add_test(NAME device_config_tests COMMAND device_config_test)
+
+    add_executable(time_service_test
+        test/time_service_test.c
+        src/time_sync/ntp_clock.c
+        src/time_sync/time_service.c
+        src/time_sync/time_sync.c
+    )
+    target_compile_definitions(time_service_test PRIVATE
+        _POSIX_C_SOURCE=200809L
+    )
+    target_compile_options(time_service_test PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+    target_link_libraries(time_service_test PRIVATE Threads::Threads)
+    add_test(NAME time_service_tests COMMAND time_service_test)
 
     add_executable(secure_channel_test
         test/secure_channel_test.c

@@ -64,9 +64,15 @@ typedef struct
 } transport_request_t;
 
 static const char *TAG = "ble_secure";
+/*
+ * UUIDs of ble_wire.h (MEDDISP_BLE_SERVICE_UUID "7e400001-b5a3-f393-e0a9-
+ * e50e24dcca9e" and MEDDISP_BLE_MESSAGE_UUID "7e400002-..."), written
+ * byte by byte in NimBLE order (least significant byte first). The Raspberry
+ * Pi compares the BlueZ UUID strings with ble_wire.h, so both must match.
+ */
 static const ble_uuid128_t service_uuid =
     BLE_UUID128_INIT(0x9e, 0xca, 0xdc, 0x24, 0x0e, 0xe5, 0xa9, 0xe0,
-                     0xf3, 0x93, 0xf3, 0xb5, 0x01, 0x00, 0x40, 0x7e);
+                     0x93, 0xf3, 0xa3, 0xb5, 0x01, 0x00, 0x40, 0x7e);
 /*
  * Non-const copy of the service UUID for the advertising data: NimBLE's
  * ble_hs_adv_fields takes a non-const pointer, and casting const away
@@ -74,10 +80,10 @@ static const ble_uuid128_t service_uuid =
  */
 static ble_uuid128_t advertised_service_uuid =
     BLE_UUID128_INIT(0x9e, 0xca, 0xdc, 0x24, 0x0e, 0xe5, 0xa9, 0xe0,
-                     0xf3, 0x93, 0xf3, 0xb5, 0x01, 0x00, 0x40, 0x7e);
+                     0x93, 0xf3, 0xa3, 0xb5, 0x01, 0x00, 0x40, 0x7e);
 static const ble_uuid128_t message_uuid =
     BLE_UUID128_INIT(0x9e, 0xca, 0xdc, 0x24, 0x0e, 0xe5, 0xa9, 0xe0,
-                     0xf3, 0x93, 0xf3, 0xb5, 0x02, 0x00, 0x40, 0x7e);
+                     0x93, 0xf3, 0xa3, 0xb5, 0x02, 0x00, 0x40, 0x7e);
 
 static secure_channel_t secure_channel;
 static uint8_t commissioned_psk[SECURE_CHANNEL_PSK_SIZE];

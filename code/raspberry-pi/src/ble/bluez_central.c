@@ -299,7 +299,11 @@ static bool ble_dict_contains(DBusMessageIter *dictionary, const char *name)
     return false;
 }
 
-/* Find one interface's property dictionary in a managed-object entry. */
+/*
+ * Find one interface's property dictionary in a managed-object entry.
+ * *properties is left on the a{sv} array itself (not inside it), because
+ * ble_dict_get() expects an iterator positioned on the array.
+ */
 static bool ble_find_interface(DBusMessageIter *interfaces,
                                const char *name,
                                DBusMessageIter *properties)
@@ -314,7 +318,6 @@ static bool ble_find_interface(DBusMessageIter *interfaces,
     while (dbus_message_iter_get_arg_type(&items) == DBUS_TYPE_DICT_ENTRY)
     {
         DBusMessageIter item;
-        DBusMessageIter property_array;
         const char *interface_name = NULL;
 
         dbus_message_iter_recurse(&items, &item);
@@ -326,8 +329,7 @@ static bool ble_find_interface(DBusMessageIter *interfaces,
             dbus_message_iter_next(&item) &&
             (dbus_message_iter_get_arg_type(&item) == DBUS_TYPE_ARRAY))
         {
-            dbus_message_iter_recurse(&item, &property_array);
-            *properties = property_array;
+            *properties = item;
             return true;
         }
         dbus_message_iter_next(&items);

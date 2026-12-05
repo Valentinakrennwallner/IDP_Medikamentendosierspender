@@ -100,3 +100,14 @@ before the first synchronisation; the thread makes its first attempt at once
 and stops within 2 s although it waits 60 min, and stop saves the time;
 invalid arguments (Requirements 1.1-1.4 and 4.10). The test also runs
 without errors under ThreadSanitizer.
+
+`notifier_tests` (`notifier_test.c`) check the Telegram sending thread with a
+fake Telegram that can fail, hang and records what it sent: texts are sent in
+posting order; a failed send is repeated until it succeeds; during a long outage a text is
+never given up, later texts wait and all are sent in order once Telegram is
+reachable again;
+while a send hangs, posting never blocks and a full queue drops the oldest
+queued text and keeps the newest in order; stop ends a long retry pause at
+once and counts the discarded texts; empty, NULL and too long texts and
+incomplete configurations are rejected (Requirement 4.5, Threat D3). The test
+also runs without errors under ThreadSanitizer.

@@ -31,3 +31,25 @@ This implementation requires libcurl built with the OpenSSL TLS backend so
 the certificate verification epoch can be set. It returns an explicit error
 when the backend is unavailable. The application must load the saved time
 before its first HTTPS request and surface any non-success result.
+
+## Sending thread with queue and retries (`notifier`, task 27, step 3)
+
+`notifier.c` sends the Telegram texts (reminders and warnings) in its own
+thread, so the BLE thread, the time thread and `main()` never wait for an
+HTTPS request (up to 20 s):
+
+- `notifier_post()` copies the text into a fixed queue of 16 texts (at most
+  767 characters each) and returns at once. If the queue is full, the oldest
+  text is dropped and counted, so the newest warning is kept.
+- The thread sends the texts in order. A failed send is repeated after 10 s,
+  20 s, 40 s ... up to 5 min between attempts, without an attempt limit,
+  until the Telegram API is reachable again, so a network or Telegram outage
+  does not lose a warning (Extended Security Document, Threat D3). Later
+  texts wait in the queue in order; failed attempts are counted.
+- `notifier_stop()` wakes the thread at once (a send in progress is
+  finished first); texts still queued are discarded and counted.
+- The send function is passed in (`notifier_config_t`): the gateway passes
+  one that reads the certificate time from `time_service` and calls
+  `telegram_send_message()`. Texts are never logged; only the counters may be
+  logged.
+- No memory is allocated; the queue is part of `notifier_t` (about 12 KiB).

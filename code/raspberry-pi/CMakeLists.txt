@@ -37,6 +37,7 @@ add_executable(medication_dispenser_gateway
     src/time_sync/ntp_clock.c
     src/time_sync/time_service.c
     src/notifications/telegram.c
+    src/notifications/notifier.c
     src/schedule/schedule.c
     src/logging/logging.c
     src/alerts/alerts.c
@@ -44,13 +45,15 @@ add_executable(medication_dispenser_gateway
     ../protocol/src/startup_message.c
     ../protocol/src/report_message.c
 )
-# device_config.c, ntp_clock.c and time_service.c need POSIX declarations
+# device_config.c, ntp_clock.c, time_service.c and notifier.c need POSIX
+# declarations
 # (open() flags, fstat(), geteuid(), clock_gettime(),
 # pthread_condattr_setclock()) and get them from here instead of a reserved-macro #define in the source
 # (MISRA C:2012 Rule 21.1).
 set_source_files_properties(src/config/device_config.c
     src/time_sync/ntp_clock.c
     src/time_sync/time_service.c
+    src/notifications/notifier.c
     PROPERTIES
     COMPILE_DEFINITIONS _POSIX_C_SOURCE=200809L
 )
@@ -495,6 +498,21 @@ if(BUILD_TESTING)
     )
     target_link_libraries(time_service_test PRIVATE Threads::Threads)
     add_test(NAME time_service_tests COMMAND time_service_test)
+
+    add_executable(notifier_test
+        test/notifier_test.c
+        src/notifications/notifier.c
+    )
+    target_compile_definitions(notifier_test PRIVATE
+        _POSIX_C_SOURCE=200809L
+    )
+    target_compile_options(notifier_test PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+    target_link_libraries(notifier_test PRIVATE Threads::Threads)
+    add_test(NAME notifier_tests COMMAND notifier_test)
 
     add_executable(secure_channel_test
         test/secure_channel_test.c

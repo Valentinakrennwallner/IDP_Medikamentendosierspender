@@ -35,12 +35,10 @@ Texts:
 - No medication names: the warning tells that something is wrong, the
   details are visible on the LED of the dispenser.
 
-Not part of this module: sending, repeating failed messages, and suppressing
-repeated warnings. They belong to the gateway main program (task 27 of
-`docs/tasklist.md`).
+Not part of this module: sending and repeating failed messages (done by
+`notifier` and `src/gateway`, task 27 of `docs/tasklist.md`).
 
-Known difference: `telegram_heartbeat_timeout_alert()` in `notifications/`
-still sends its own English text "Dispenser not reachable". When the gateway
-is wired in task 27, the heartbeat monitor should use
-`alert_text(ALERT_DEVICE_UNREACHABLE)` instead, so that all warnings have the
-same language.
+Since task 27 the heartbeat timeout also uses
+`alert_text(ALERT_DEVICE_UNREACHABLE)` (`src/gateway/gateway_events.c`); the
+former English text of `telegram_heartbeat_timeout_alert()` was removed, so
+all warnings have the same language.

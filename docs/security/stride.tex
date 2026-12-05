@@ -333,6 +333,20 @@ reach the patient.
 integration of the gateway: keep failed messages in a queue and repeat them
 until the Telegram API is reachable again.
 
+\textbf{Update after the analysed commit (task 27).} The planned measure is
+implemented on the branch \texttt{task/27-gateway-main} (not yet merged
+into \texttt{main}, therefore not part of this analysis): the module
+\texttt{notifier} sends all reminders and warnings in its own thread from a
+queue of 16 texts and repeats a failed message after 10\,s, 20\,s,
+40\,s~\ldots\ and then every 5\,min, without a limit, until the Telegram
+API is reachable again. Later texts wait in the queue in their order. The
+BLE and time threads only queue texts and never wait for the network.
+Remaining risk: during a very long outage, more than 16 waiting texts make
+the queue drop the oldest one, and texts still waiting are lost when the
+gateway is stopped. The status in Table~\ref{tab:threats} stays ``O'' for
+the analysed commit; after the merge and a new scan it becomes ``P''
+(partially mitigated).
+
 \subsubsection*{R1 -- No persistent record (Repudiation)}
 \textbf{Threat.} Neither the patient nor the nursing staff can later prove
 whether a dose was taken or a warning was sent, and failed handshakes or

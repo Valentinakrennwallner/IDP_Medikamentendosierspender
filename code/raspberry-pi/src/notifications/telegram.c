@@ -390,7 +390,8 @@ telegram_result_t telegram_send_message(const char *bot_token,
     TELEGRAM_SETOPT(CURLOPT_SSL_VERIFYPEER, 1L);
     TELEGRAM_SETOPT(CURLOPT_SSL_VERIFYHOST, 2L);
     TELEGRAM_SETOPT(CURLOPT_FOLLOWLOCATION, 0L);
-    TELEGRAM_SETOPT(CURLOPT_PROTOCOLS, (long)CURLPROTO_HTTPS);
+    /* Only HTTPS (Requirement 4.5); CURLOPT_PROTOCOLS is deprecated since 7.85. */
+    TELEGRAM_SETOPT(CURLOPT_PROTOCOLS_STR, "https");
     TELEGRAM_SETOPT(CURLOPT_CONNECTTIMEOUT, TELEGRAM_REQUEST_TIMEOUT_SECONDS);
     TELEGRAM_SETOPT(CURLOPT_TIMEOUT, TELEGRAM_REQUEST_TIMEOUT_SECONDS);
     TELEGRAM_SETOPT(CURLOPT_NOSIGNAL, 1L);
@@ -454,28 +455,4 @@ telegram_result_t telegram_send_message_with_time(
     }
 
     return telegram_send_message(bot_token, chat_id, message, verification_time);
-}
-
-/*
- * Send the minimal dispenser-unreachable alert when the heartbeat monitor
- * times out. Design Document, Chapter 6, Section 6.1, Requirement 3.5.
- */
-int telegram_heartbeat_timeout_alert(void *context)
-{
-    const telegram_heartbeat_alert_context_t *alert_context = context;
-
-    if (alert_context == NULL)
-    {
-        return -1;
-    }
-
-    if (telegram_send_message_with_time(
-            alert_context->bot_token, alert_context->chat_id,
-            "Dispenser not reachable", alert_context->time_sync) !=
-        TELEGRAM_RESULT_OK)
-    {
-        return -1;
-    }
-
-    return 0;
 }

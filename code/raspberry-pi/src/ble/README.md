@@ -68,7 +68,10 @@ state.
 After each BLE connection has completed its authenticated key exchange, call
 `ble_send_startup_data()` with the prepared current-day schedule and the active
 time-sync service, using `ble_central_secure_send_payload()` as its send
-callback. Do not send either value before authentication succeeds. The helper
+callback. The gateway `main()` uses `ble_send_startup_data_at()` instead: it
+takes the time that the caller has already read (`time_service_get_time()`,
+read under the lock of the time thread) and sends nothing for a time that is
+not positive. Do not send either value before authentication succeeds. The helper
 validates and encodes a versioned schedule/time payload; the callback seals it
 and returns an error if encryption or transport fails. It consumes the payload
 synchronously; the helper releases the buffer when the callback returns.

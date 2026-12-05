@@ -7,10 +7,22 @@ cmake -S . -B build
 cmake --build build
 ```
 
-The current executable starts the logging module, prints the start-up
-message with the software version (`0.1.0`, set by `project(... VERSION)` in
-`CMakeLists.txt`) and exits. Add the gateway modules below before connecting
-it to a dispenser:
+Run the gateway with the configuration file (mode 600, owned by the user
+that runs the gateway) and the file for the last valid time:
+
+```sh
+./build/medication_dispenser_gateway ~/device.json ~/last_valid_time
+```
+
+It prints the start-up message with the software version (`0.1.0`, set by
+`project(... VERSION)` in `CMakeLists.txt`), starts the time thread, the
+Telegram thread and the Bluetooth connection to the configured ESP32, sends
+the reminders at the intake times and stops cleanly with Ctrl+C or
+`SIGTERM` (the last valid time is saved). See `src/gateway/README.md` for
+what `main()` does. Modules:
+
+- `gateway`: the reminder tracker and the events that become Telegram
+  warnings; `main.c` connects all modules.
 
 - `schedule`: load and validate the daily schedule and calculate target weights.
 - `config`: load and validate the device settings (ESP32 Bluetooth address,

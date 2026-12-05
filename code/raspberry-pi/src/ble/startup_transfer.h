@@ -23,4 +23,14 @@ int ble_send_startup_data(const time_sync_service_t *time_sync,
                           secure_send_payload_fn secure_send,
                           void *secure_send_context);
 
+/*
+ * Same as ble_send_startup_data(), but with a synchronized time that the
+ * caller has already read (for example from time_service_get_time(), which
+ * reads it under the lock of the time thread). The time must be positive.
+ */
+int ble_send_startup_data_at(int64_t current_unix_time,
+                             const startup_daily_schedule_t *schedule,
+                             secure_send_payload_fn secure_send,
+                             void *secure_send_context);
+
 #endif

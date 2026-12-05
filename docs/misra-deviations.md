@@ -171,6 +171,7 @@ time on the Raspberry Pi. There is no POSIX way to read a clock or to get
 | `code/raspberry-pi/src/time_sync/ntp_clock.c` | `clock_gettime(CLOCK_REALTIME)` for the NTP-synchronised time (Requirement 1.1; task 27) |
 | `code/raspberry-pi/src/time_sync/time_service.c` | `clock_gettime(CLOCK_MONOTONIC)` and `struct timespec` for the wait of the synchronisation thread (Requirements 1.1-1.3; task 27) |
 | `code/raspberry-pi/src/notifications/notifier.c` | `clock_gettime(CLOCK_MONOTONIC)` and `struct timespec` for the retry pause of the Telegram sending thread (task 27) |
+| `code/raspberry-pi/src/main.c` | `nanosleep()` and `struct timespec` for the one-second pause of the main loop (reminder check, stop flag; task 27) |
 
 The ESP32 code and the shared `code/protocol` code are not covered. Any
 other file that includes `<time.h>` needs this record to be updated first.
@@ -187,8 +188,10 @@ runs on the ESP32 and does not depend on these files.
 
 **Mitigation:**
 
-- Only `clock_gettime()`, `gmtime_r()` and the types `time_t`,
-  `struct timespec` and `struct tm` are used. `time()`, `mktime()`,
+- Only `clock_gettime()`, `gmtime_r()`, `nanosleep()` (main loop, a
+  relative pause that the wall clock does not affect; an early return only
+  shortens one pass) and the types `time_t`, `struct timespec` and
+  `struct tm` are used. `time()`, `mktime()`,
   `localtime()`, `gmtime()`, `strftime()`, `asctime()` and `ctime()` are not
   used (checked 2026-11-20).
 - Every `clock_gettime()` and `gmtime_r()` result is checked. On failure,
@@ -228,10 +231,9 @@ POSIX offers no way to block or handle signals without `<signal.h>`.
 | File | Use |
 |---|---|
 | `code/raspberry-pi/src/logging/logging.c` | `sigemptyset()`, `sigaddset()`, `pthread_sigmask(SIG_BLOCK)` for `SIGPIPE` in the logging thread |
-| `code/raspberry-pi/src/main.c` (planned) | handling of `SIGTERM` for a clean shutdown; not implemented yet |
+| `code/raspberry-pi/src/main.c` | `sigaction()` and `sigemptyset()`: handler for `SIGTERM` and `SIGINT` (clean shutdown, saving the last valid time), `SIG_IGN` for `SIGPIPE`; type `sig_atomic_t` (task 27) |
 
-The ESP32 code and the shared `code/protocol` code are not covered. The
-`main.c` entry must be completed (functions used) when it is implemented.
+The ESP32 code and the shared `code/protocol` code are not covered.
 
 **Risk assessment:** The rule exists because signal handling has undefined
 and implementation-defined behaviour: a handler that calls functions that
@@ -246,10 +248,15 @@ hide a signal another module relies on.
   own thread with `pthread_sigmask()`, which is thread-safe; the other
   threads are not affected. `signal()` and `raise()` are not used.
 - libcurl does not use signals in `telegram.c` (`CURLOPT_NOSIGNAL`).
-- For `main.c`: termination signals must be received with `sigaction()`
-  and a handler that only sets a `volatile sig_atomic_t` flag (or with
-  `sigwait()` in a dedicated thread). Saving the last valid time happens
-  in normal program context, never in the handler.
+- `main.c` receives `SIGTERM` and `SIGINT` with `sigaction()` and a
+  handler that only sets a `volatile sig_atomic_t` flag (async-signal-safe,
+  no other access to shared data). The main loop checks the flag at least
+  once per second; stopping the threads and saving the last valid time
+  happen in normal program context, never in the handler. `SIGPIPE` is set
+  to `SIG_IGN` for the whole process, so a write to a closed socket or pipe
+  returns `EPIPE` (as `logging.c` expects) instead of ending the gateway;
+  no other signal is changed. The result of every call is checked; if one
+  fails, the gateway does not start.
 - The screening keeps reporting every 21.5 finding; a finding in a file not
   listed above is a violation.
 
@@ -295,7 +302,7 @@ headers are given to cppcheck.
 | 21.10 | 3 | Covered by the record "Required deviation: Rule 21.10" above (2026-11-20, approval pending). Findings stay visible in the screening. | `bluez_central.c:14`, `telegram.c:12`, `logging.c:27` |
 | 21.1 | 1 | Fix: pass `_POSIX_C_SOURCE` as a compile definition in CMake instead of `#define`. | `bluez_central.c:1` |
 | 22.10 | 3 | Probably a false positive: `errno` is tested right after `strtoimax()`, `write()` and `read()`, which set it (POSIX `read()` and `write()` set `errno` when they return -1, and `errno` is only read in that case). Needs review. | `time_sync.c:184`, `logging.c:101`, `device_config.c` (`device_config_read_all()`, task 27) |
-| 21.5 | 1 | Covered by the record "Required deviation: Rule 21.5" above (2026-11-20, approval pending). Findings stay visible in the screening. | `logging.c:25` |
+| 21.5 | 2 | Covered by the record "Required deviation: Rule 21.5" above (2026-11-20, approval pending). Findings stay visible in the screening. | `logging.c:25`, `main.c:1` (task 27) |
 | 7.4 | 5 | Probably a false positive: `char x[] = "..."` copies the literal into an array. Needs review. | `secure_channel.c:118`, `:119`, `:152`, `:191`, `:263` |
 | 7.2 | 1 | Artefact: `UINT64_C()` adds the suffix once `<stdint.h>` is visible. | `startup_message.c:16` |
 | 9.5 | 2 | Probably a false positive: the designators initialise struct members, not array elements. | `ble_secure_transport.c:416`, `:427` |

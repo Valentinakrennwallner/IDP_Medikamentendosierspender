@@ -56,7 +56,7 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 | 24 | Reminders | Pi | partial |
 | 25 | NTP integration | Pi | done (Johannes, with task 27 step 2) |
 | 26 | Alert mapping | Pi | done (Johannes) - host-tested; wired into main in task 27 |
-| 27 | Gateway main | Pi | in progress (Johannes) - steps 1-3 of 5 done |
+| 27 | Gateway main | Pi | in progress (Johannes) - steps 1-3 and 4a of 5 done |
 | 28 | Loopback integration test | verification | open |
 | 29 | Interop CI script | verification | partial |
 | 30 | Traceability matrix | verification | open |
@@ -407,9 +407,9 @@ Raspberry Pi Gateway main. Wire main(): logging, config, time sync, BLE central,
 - Plan in five steps: (1) device configuration loader, (2) NTP integration through chrony in its own thread with last valid time (completes task 25), (3) Telegram sending in its own thread with a queue and retries (Threat D3), (4) wiring of `main()`, (5) end-to-end test with ESP32, scale and Pi.
 - Step 1 done: `code/raspberry-pi/src/config` reads `ble_address`, `psk_hex` and `telegram` from the configuration file (they were not read by any module before; `schedule_parse()` ignores them), with the mode-600 check, placeholder rejection and the same trivial-key rule as the ESP32; tests in `device_config_test.c` (`device_config_tests`).
 - Step 2 done (completes task 25): `ntp_clock` and `time_service` in `code/raspberry-pi/src/time_sync`, see task 25.
-- Step 3 done: `code/raspberry-pi/src/notifications/notifier.c` sends Telegram texts in its own thread from a fixed queue (16 texts, oldest dropped when full) with retries (10 s doubling up to 5 min, repeated until the Telegram API is reachable again as in Threat D3 of the security document; group decision, no attempt limit); tests in `notifier_test.c` (`notifier_tests`).
-
-- Note: `main()` only starts logging.
+- Step 3 done: `code/raspberry-pi/src/notifications/notifier.c` sends Telegram texts in its own thread from a fixed queue (16 texts, oldest dropped when full) with retries (10 s doubling up to 5 min, repeated until the Telegram API is reachable again as in Threat D3 of the security document; decision Johannes, no attempt limit); tests in `notifier_test.c` (`notifier_tests`).
+- Step 4a done: `code/raspberry-pi/src/main.c` wires logging, device configuration (fails without valid Telegram credentials), time thread (`ntp_clock`, last valid time file), Telegram thread, schedule (invalid: "invalid configuration" warning, no BLE, no schedule, Requirement 1.10), BLE central with dispatcher, STARTUP after the connected event only with valid time (`ble_send_startup_data_at()`, Requirements 1.2 and 1.4), reminders once per intake time (`src/gateway/reminder_tracker.c`, Austrian local time from the ESP32 `wall_clock`, no reminders without valid time, no repeat when NTP moves the time back), warnings for reports, heartbeat timeout and "no valid time" (`src/gateway/gateway_events.c`, texts of task 26), and a clean shutdown on `SIGTERM`/`SIGINT` that saves the last valid time (MISRA 21.5 and 21.10 records updated). Call: `medication_dispenser_gateway CONFIG_FILE LAST_TIME_FILE`. Tests: `reminder_tracker_tests`, `gateway_events_tests`, `startup_transfer_tests` (new variant); `main()` itself was smoke-tested on the host with stubbed BlueZ and Telegram (start, schedule sent, reminder at the intake time, invalid configuration, shutdown with saving).
+- Step 4b (open): update Threat D3 in the security document (mitigated by the notifier), replace the deprecated `CURLOPT_PROTOCOLS` in `telegram.c`, remove the unused English `telegram_heartbeat_timeout_alert()`.
 
 ### 28. Loopback integration test — open
 Prompt (original, unchanged):

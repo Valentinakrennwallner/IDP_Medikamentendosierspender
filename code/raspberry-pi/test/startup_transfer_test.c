@@ -104,6 +104,42 @@ static int test_schedule_and_current_time_are_sent(void)
     return 0;
 }
 
+/*
+ * The variant with a time read by the caller (time_service) sends the same
+ * message; a time that is not positive is never sent.
+ */
+static int test_send_with_given_time(void)
+{
+    startup_schedule_entry_t entries[] = {{8U * 3600U, 300U}};
+    startup_daily_schedule_t schedule = {entries, 1U};
+    fake_gateway_t gateway = {0, 0, 0, 0, 0, 0, 0, {{0U, 0U}}, 0U};
+
+    if ((ble_send_startup_data_at(1767225600, &schedule, fake_secure_send, &gateway) != 0) ||
+        (gateway.send_count != 1) || (gateway.received_entry_count != 1U) ||
+        (gateway.received_entries[0].intake_time_seconds != (8U * 3600U)) ||
+        (gateway.received_entries[0].target_weight_milligrams != 300U) ||
+        (gateway.received_unix_time != 1767225600))
+    {
+        return 1;
+    }
+
+    if ((ble_send_startup_data_at(0, &schedule, fake_secure_send, &gateway) == 0) ||
+        (ble_send_startup_data_at(-5, &schedule, fake_secure_send, &gateway) == 0) ||
+        (ble_send_startup_data_at(1767225600, &schedule, NULL, &gateway) == 0) ||
+        (gateway.send_count != 1))
+    {
+        return 1;
+    }
+
+    gateway.transport_result = -1;
+    if (ble_send_startup_data_at(1767225600, &schedule, fake_secure_send, &gateway) == 0)
+    {
+        return 1;
+    }
+
+    return 0;
+}
+
 /* Verify invalid schedules and unsynchronized time are never sent. */
 static int test_no_send_without_valid_sync_or_schedule(void)
 {
@@ -322,7 +358,8 @@ int main(void)
         (test_schedule_size_is_bounded_by_secure_message() != 0) ||
         (test_transport_failure_is_propagated() != 0) ||
         (test_transport_error_is_propagated() != 0) ||
-        (test_esp32_receiver_accepts_and_rejects_payloads() != 0))
+        (test_esp32_receiver_accepts_and_rejects_payloads() != 0) ||
+        (test_send_with_given_time() != 0))
     {
         (void)fputs("startup transfer tests failed\n", stderr);
         return EXIT_FAILURE;

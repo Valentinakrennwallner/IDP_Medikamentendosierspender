@@ -111,3 +111,24 @@ queued text and keeps the newest in order; stop ends a long retry pause at
 once and counts the discarded texts; empty, NULL and too long texts and
 incomplete configurations are rejected (Requirement 4.5, Threat D3). The test
 also runs without errors under ThreadSanitizer.
+
+`reminder_tracker_tests` (`reminder_tracker_test.c`) check when reminders
+are due: the first valid time only sets the starting point; each intake time
+is reported once; several intake times passed at once are reported in time
+order; past midnight the rest of the previous day comes first; an intake at
+midnight; NTP moving the time back (also across midnight) never repeats a
+reminder; after a period without valid time or a jump of more than a day
+nothing is sent late; the intake times are Austrian local time in winter and
+in summer; missing arguments (Requirements 1.2 and 1.11).
+
+`gateway_events_tests` (`gateway_events_test.c`) check with a real notifier
+and a fake Telegram which events become which warning text: deviations of
+RESULT reports (also when not assignable), no warning for taken and not yet
+taken, only active faults, no warning for the day end, the heartbeat timeout
+and the "no valid time" alert, and errors for a missing notifier or an
+invalid alert (Requirements 1.2, 1.6, 2.6, 2.10, 2.13 and 3.5). The test also
+runs without errors under ThreadSanitizer.
+
+`startup_transfer_tests` also check `ble_send_startup_data_at()`: the same
+message with a time read by the caller, and nothing sent for a time that is
+not positive.

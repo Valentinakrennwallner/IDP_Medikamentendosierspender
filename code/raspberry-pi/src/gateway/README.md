@@ -59,3 +59,16 @@ stopped. Texts still waiting in the Telegram queue are discarded.
 
 Tests: `reminder_tracker_test.c` and `gateway_events_test.c`; `main()` was
 smoke-tested on the host with stubbed BlueZ and Telegram.
+
+## Deviations from the Design Document
+
+- Requirement 1.10: if the ESP32 BLE address, the pre-shared key or the
+  Telegram credentials are missing or invalid in the configuration file,
+  the gateway stops without a Telegram warning (start step 3), because no
+  warning can be sent without a valid bot token and chat id. The warning
+  "invalid configuration" is sent for an invalid schedule (start step 5).
+- Raspberry Pi flowchart (Chapter 3): the BLE connection is started before
+  a valid time is available; only the transmission of the schedule and the
+  time (STARTUP) waits for a valid time (start step 6, Requirements 1.2 and
+  1.4). The result is the same: the ESP32 receives no schedule or time
+  while the time is invalid.

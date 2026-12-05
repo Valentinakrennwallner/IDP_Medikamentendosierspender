@@ -299,10 +299,10 @@ headers are given to cppcheck.
 | 8.4 | 1 | Fix: `app_main()` has no prior declaration. | `app_main.c:7` |
 | 21.3 | 7 | Fix: `malloc`/`calloc`/`free` in `bluez_central.c` and `telegram.c`. Fixed in both secure channels (2026-11-20): session state is a static pool, see below. | `bluez_central.c:1404`, `:1410`, `:1496`; `telegram.c:248`, `:251` |
 | 21.6 | 4 | Fix, or deviate for `time_sync.c`, which persists the last valid time with file I/O. Fixed in `main.c` (2026-11-20); the logging module writes with `write()` and formats numbers itself, without `<stdio.h>`. | `bluez_central.c:10`, `telegram.c:9`, `time_sync.c:5` |
-| 21.10 | 3 | Covered by the record "Required deviation: Rule 21.10" above (2026-11-20, approval pending). Findings stay visible in the screening. | `bluez_central.c:14`, `telegram.c:12`, `logging.c:27` |
+| 21.10 | 7 | Covered by the record "Required deviation: Rule 21.10" above (2026-11-20, approval pending). Findings stay visible in the screening. Count updated 2026-12-05. | `bluez_central.c:14`, `telegram.c:12`, `logging.c:27`, `ntp_clock.c:11`, `time_service.c:12`, `notifier.c:11`, `main.c:21` (task 27) |
 | 21.1 | 1 | Fix: pass `_POSIX_C_SOURCE` as a compile definition in CMake instead of `#define`. | `bluez_central.c:1` |
-| 22.10 | 3 | Probably a false positive: `errno` is tested right after `strtoimax()`, `write()` and `read()`, which set it (POSIX `read()` and `write()` set `errno` when they return -1, and `errno` is only read in that case). Needs review. | `time_sync.c:184`, `logging.c:101`, `device_config.c` (`device_config_read_all()`, task 27) |
-| 21.5 | 2 | Covered by the record "Required deviation: Rule 21.5" above (2026-11-20, approval pending). Findings stay visible in the screening. | `logging.c:25`, `main.c:1` (task 27) |
+| 22.10 | 4 | Probably a false positive: `errno` is tested right after `strtoimax()`, `write()` and `read()`, which set it (POSIX `read()` and `write()` set `errno` when they return -1, and `errno` is only read in that case). Needs review. Count updated 2026-12-05. | `time_sync.c:184`, `schedule.c:428`, `logging.c:101`, `device_config.c:378` (`device_config_read_all()`, task 27) |
+| 21.5 | 2 | Covered by the record "Required deviation: Rule 21.5" above (2026-11-20, approval pending). Findings stay visible in the screening. Count checked 2026-12-05. | `logging.c:25`, `main.c:15` (task 27) |
 | 7.4 | 5 | Probably a false positive: `char x[] = "..."` copies the literal into an array. Needs review. | `secure_channel.c:118`, `:119`, `:152`, `:191`, `:263` |
 | 7.2 | 1 | Artefact: `UINT64_C()` adds the suffix once `<stdint.h>` is visible. | `startup_message.c:16` |
 | 9.5 | 2 | Probably a false positive: the designators initialise struct members, not array elements. | `ble_secure_transport.c:416`, `:427` |
@@ -335,18 +335,33 @@ a decision is needed whether `test/` and `mocks/` stay in the screening.
 
 ### Advisory rules not covered by a deviation
 
-| Rule | Count (production / test) |
-|---|---|
-| 11.5 void pointer conversion | 14 / 15 |
-| 5.9 internal identifiers unique | 3 / 8 |
-| 12.1 explicit operator precedence | 11 / 0 |
-| 8.7 external linkage used by one unit | 8 / 0 (public API not yet called) |
-| 13.3 `++` mixed with other side effects | 2 / 0 |
-| 13.4 assignment result used | 2 / 0 |
-| 18.4 pointer arithmetic | 2 / 0 |
-| 15.4 more than one `break`/`goto` in a loop | 1 / 0 |
-| 17.8 parameter modified | 1 / 0 |
-| 20.5 `#undef` | 1 / 0 |
+| Rule | Count 2026-11-19 (production / test) | Raspberry Pi production 2026-12-05 |
+|---|---|---|
+| 11.5 void pointer conversion | 14 / 15 | 13 (1) |
+| 5.9 internal identifiers unique | 3 / 8 | 96 (2) |
+| 12.1 explicit operator precedence | 11 / 0 | 6 |
+| 8.7 external linkage used by one unit | 8 / 0 (public API not yet called) | 0 |
+| 13.3 `++` mixed with other side effects | 2 / 0 | 1 |
+| 13.4 assignment result used | 2 / 0 | 2 |
+| 18.4 pointer arithmetic | 2 / 0 | 2 |
+| 15.4 more than one `break`/`goto` in a loop | 1 / 0 | 1 |
+| 17.8 parameter modified | 1 / 0 | 0 |
+| 20.5 `#undef` | 1 / 0 | 1 |
+
+The 2026-11-19 counts are from the combined screening of both devices with
+test code. The 2026-12-05 counts are from the `misra_c_screening` CTest of
+the Raspberry Pi build (production code of `src/` and `code/protocol` only);
+the ESP32 was not screened again.
+
+(1) The `void *` parameters are given by the interfaces: the thread
+function of `pthread_create()` and the `void *context` of the callbacks
+(notifier, time service, BLE central, dispatcher) are converted back to
+their object type.
+
+(2) The number comes from building the same source files twice, for the
+gateway and for a test executable: the screening reads both entries of
+`compile_commands.json` and reports every `static` identifier of such a
+file as not unique. The identifiers themselves are unique.
 
 Each needs either a fix or its own deviation record.
 

@@ -264,11 +264,14 @@ hide a signal another module relies on.
 
 ## Open screening findings (2026-11-19)
 
-Run with cppcheck 2.14, the project include paths, and the four deviated
-rules skipped. The `misra_c_screening` test still fails. Without the include
-paths and deviations the baseline was 860 reported items; it is now 395,
-of which 242 are MISRA rule findings, 78 are `misra-config` notices, and 75
-are other cppcheck messages.
+The findings below are a historical baseline from cppcheck 2.14. That scan
+included test code and combined device sources; the current
+`misra_c_screening` test runs one device at a time and excludes its configured
+build directory and build, test, and mock directories. The historical scan
+still failed. Without the include
+paths and deviations its baseline was 860 reported items; it was then 395,
+of which 242 were MISRA rule findings, 78 were `misra-config` notices, and 75
+were other cppcheck messages.
 
 ### Mandatory rules
 
@@ -327,11 +330,11 @@ need a library configuration without heap use (for example an Mbed TLS
 `MBEDTLS_MEMORY_BUFFER_ALLOC_C` static buffer), which is not part of the
 current design. The cppcheck screen does not analyse library code.
 
-### Required rules, test code
+### Historical findings from test code
 
-These are 8.6 (7, one `main()` per test executable), 9.3 (6), 10.8 (1), and
-21.6 (7, `stdio` for test output). MISRA C governs the delivered software, so
-a decision is needed whether `test/` and `mocks/` stay in the screening.
+The old scan reported 8.6 (7, one `main()` per test executable), 9.3 (6),
+10.8 (1), and 21.6 (7, `stdio` for test output) in test code. These historical
+findings are outside the current product-source screening scope.
 
 ### Advisory rules not covered by a deviation
 

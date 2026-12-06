@@ -2,25 +2,31 @@
 
 /*
  * Return true if the measured weight corresponds to the expected weight
- * within DOSING_TOLERANCE_MILLIGRAMS. The difference is computed in 64 bit so
- * that no int32_t overflow can occur.
+ * within the configured percentage of the daily total. The difference and
+ * tolerance are computed in 64 bit to avoid overflow.
+ * Design Document, Chapter 6, Section 6.1, Requirements 2.9 and 2.12.
  */
 static bool dosing_weight_matches(int32_t measured_milligrams,
-                                  int32_t expected_milligrams)
+                                  int32_t expected_milligrams,
+                                  int32_t daily_total_milligrams)
 {
     int64_t difference = (int64_t)measured_milligrams - (int64_t)expected_milligrams;
+    int64_t tolerance_milligrams =
+        (((int64_t)daily_total_milligrams * (int64_t)DOSING_TOLERANCE_PERCENTAGE) /
+         INT64_C(100));
 
     if (difference < 0)
     {
         difference = -difference;
     }
 
-    return (difference <= (int64_t)DOSING_TOLERANCE_MILLIGRAMS);
+    return (difference <= tolerance_milligrams);
 }
 
 /*
  * Return true if the deviation from the target is smaller than the weight of
  * one tablet (blue instead of red). Requirement 1.8.
+ * Design Document, Chapter 6, Section 6.1, Requirement 1.8.
  */
 static bool dosing_deviation_is_small(int32_t measured_milligrams,
                                       int32_t target_milligrams)
@@ -39,6 +45,8 @@ static bool dosing_deviation_is_small(int32_t measured_milligrams,
  * Check the schedule constraints that the table relies on: number of
  * intakes, total weight within the load cell capacity, and intake windows
  * that neither overlap each other nor extend past midnight.
+ * Design Document, Chapter 3, Table 6, and Chapter 6, Section 6.1,
+ * Requirement 2.11.
  */
 static bool dosing_schedule_fits(const startup_daily_schedule_t *schedule,
                                  uint32_t *total_milligrams)
@@ -81,7 +89,11 @@ static bool dosing_schedule_fits(const startup_daily_schedule_t *schedule,
     return fits;
 }
 
-/* Append one row to the table; the caller guarantees free capacity. */
+/*
+ * Append one row to the table; the caller guarantees free capacity.
+ * Design Document, Chapter 3, Table 6, and Chapter 6, Section 6.1,
+ * Requirement 2.11.
+ */
 static void dosing_add_row(dosing_table_t *table,
                            dosing_phase_t phase,
                            uint32_t from_seconds,
@@ -181,7 +193,8 @@ bool dosing_filling_is_correct(const dosing_table_t *table, int32_t weight_milli
 
     if ((table != NULL) && table->valid)
     {
-        correct = dosing_weight_matches(weight_milligrams, table->total_milligrams);
+        correct = dosing_weight_matches(weight_milligrams, table->total_milligrams,
+                                        table->total_milligrams);
     }
 
     return correct;
@@ -244,7 +257,8 @@ int dosing_evaluate(const dosing_table_t *table,
     else if (now_seconds >= table->day_end_seconds)
     {
         row = &table->rows[table->row_count - 1U];
-        *result = dosing_weight_matches(weight_milligrams, row->weight_after_milligrams)
+        *result = dosing_weight_matches(weight_milligrams, row->weight_after_milligrams,
+                                        table->total_milligrams)
                       ? DOSING_RESULT_DAY_ENDED_OK
                       : DOSING_RESULT_DAY_ENDED_MISSED;
     }
@@ -257,13 +271,15 @@ int dosing_evaluate(const dosing_table_t *table,
             /* Unreachable for a valid table, since rows cover the whole day. */
             status = -1;
         }
-        else if (dosing_weight_matches(weight_milligrams, row->weight_after_milligrams))
+        else if (dosing_weight_matches(weight_milligrams, row->weight_after_milligrams,
+                                        table->total_milligrams))
         {
             *result = DOSING_RESULT_TAKEN;
         }
         else if (row->phase == DOSING_PHASE_INTAKE_WINDOW)
         {
-            if (dosing_weight_matches(weight_milligrams, row->weight_before_milligrams))
+            if (dosing_weight_matches(weight_milligrams, row->weight_before_milligrams,
+                                      table->total_milligrams))
             {
                 *result = DOSING_RESULT_NOT_YET_TAKEN;
             }

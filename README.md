@@ -156,9 +156,12 @@ its `addons` folder to `C:\Program Files\Cppcheck\addons`. On Ubuntu, the
 
 The screen (`code/tests/misra/check.cmake`) checks one device at a time: only
 production code of that device and the shared protocol, with the include
-paths from the build's `compile_commands.json`; test code and mocks are
-excluded. Findings are classified with `code/tests/misra/rule_categories.txt`
-(rule numbers and categories only; the MISRA rule texts are not reproduced).
+paths from the build's `compile_commands.json`. Cppcheck excludes the configured
+build directory and directories named `build`, `test`, `tests`, or `mocks`;
+generated build sources and test code are not part of the MISRA screen.
+Findings are classified with
+`code/tests/misra/rule_categories.txt` (rule numbers and categories only; the
+MISRA rule texts are not reproduced).
 
 - The test **fails on findings of Mandatory rules** (the assignment requires
   the mandatory MISRA C rules to be followed).

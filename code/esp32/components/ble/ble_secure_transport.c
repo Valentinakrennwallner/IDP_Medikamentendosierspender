@@ -112,6 +112,14 @@ static size_t transmit_message_size;
 static size_t transmit_offset;
 static bool reassembly_active;
 static bool transmit_pending;
+/*
+ * NimBLE reports BLE_GAP_EVENT_NOTIFY_TX synchronously from inside
+ * ble_gatts_notify_custom(). While a notification is being queued, the
+ * event is only noted here and the next fragment is sent after the call
+ * returned (no recursion into send_next_notification()).
+ */
+static bool notify_in_progress;
+static bool notify_tx_deferred;
 static bool transport_started;
 static esp_timer_handle_t handshake_timer;
 
@@ -291,6 +299,7 @@ static void reset_session(void)
     active_connection = BLE_HS_CONN_HANDLE_NONE;
     set_established(false);
     transmit_pending = false;
+    notify_tx_deferred = false;
     if (handshake_timer != NULL)
     {
         (void)esp_timer_stop(handshake_timer);
@@ -356,7 +365,9 @@ static int notify_raw(const uint8_t *data, size_t size)
 
 /*
  * Notify the next fragment of the pending protected message; returns the
- * result of notify_raw() and advances only on success.
+ * result of notify_raw() and advances only on success. A NOTIFY_TX event
+ * raised during notify_raw() is deferred (notify_tx_deferred); a session
+ * reset during the call (failed NOTIFY_TX) is reported as -1.
  * Design Document, Chapter 2, Section 2.1 (Bluetooth communication).
  */
 static int send_next_notification(void)
@@ -378,10 +389,19 @@ static int send_next_notification(void)
     write_u16_be(&fragment_buffer[6], (uint16_t)chunk);
     (void)memcpy(&fragment_buffer[MEDDISP_BLE_FRAGMENT_HEADER_SIZE],
                  &protected_message[transmit_offset], chunk);
+    notify_in_progress = true;
     result = notify_raw(fragment_buffer, chunk + MEDDISP_BLE_FRAGMENT_HEADER_SIZE);
+    notify_in_progress = false;
     if (result != 0)
     {
+        notify_tx_deferred = false;
         return result;
+    }
+    if (!transmit_pending)
+    {
+        /* The session was closed by the NOTIFY_TX event during the call. */
+        notify_tx_deferred = false;
+        return -1;
     }
     transmit_offset += chunk;
     ++transmit_fragment_index;
@@ -393,6 +413,25 @@ static int send_next_notification(void)
         transmit_offset = 0U;
     }
     return 0;
+}
+
+/*
+ * Send the fragments whose NOTIFY_TX event arrived while the previous
+ * fragment was still being queued, one after the other (iteratively).
+ * A failure closes the connection, as in the NOTIFY_TX event handler.
+ * Design Document, Chapter 2, Section 2.1 (Bluetooth communication).
+ */
+static void send_deferred_notifications(void)
+{
+    while (notify_tx_deferred && transmit_pending)
+    {
+        notify_tx_deferred = false;
+        if (send_next_notification() != 0)
+        {
+            close_connection();
+        }
+    }
+    notify_tx_deferred = false;
 }
 
 /*
@@ -435,6 +474,7 @@ static int notify_protected(const uint8_t *data, size_t size)
     else
     {
         /* First fragment sent; the rest follows on BLE_GAP_EVENT_NOTIFY_TX. */
+        send_deferred_notifications();
     }
     return result;
 }
@@ -727,6 +767,12 @@ static int gap_event(struct ble_gap_event *event, void *argument)
                 {
                     close_connection();
                 }
+                else if (notify_in_progress)
+                {
+                    /* Raised from inside ble_gatts_notify_custom(): the
+                     * fragment is sent once that call has returned. */
+                    notify_tx_deferred = true;
+                }
                 else if (transmit_pending && (send_next_notification() != 0))
                 {
                     close_connection();
@@ -734,6 +780,7 @@ static int gap_event(struct ble_gap_event *event, void *argument)
                 else
                 {
                     /* Fragment sent or nothing pending. */
+                    send_deferred_notifications();
                 }
             }
             break;

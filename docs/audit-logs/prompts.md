@@ -82,3 +82,4 @@ The LLM prompts below were used with auto-selected Github Copilot standard model
 - Task 27, step 4b: add an update note to Threat D3 of the security document, use CURLOPT_PROTOCOLS_STR instead of the deprecated CURLOPT_PROTOCOLS, remove the unused English heartbeat alert of telegram.c (Claude, Claude Opus 5.5)
 - Task 27, step 5: fix ble_find_interface() in bluez_central.c (iterator left inside the property array, so the configured ESP32 address was never found during discovery), found in the end-to-end test (Claude, Claude Opus 5.5)
 - Task 27, step 5: fix the BLE service and characteristic UUID bytes of the ESP32 (ble_secure_transport.c) to match ble_wire.h, found in the end-to-end test (Claude, Claude Opus 5.5)
+- Task 27, step 5: fix the recursive notification sending of ble_secure_transport.c (NOTIFY_TX raised synchronously by NimBLE, ESP32 reboot with spinlock assert at the first FAULT), found with the backtrace in the end-to-end test (Claude, Claude Opus 5.5)

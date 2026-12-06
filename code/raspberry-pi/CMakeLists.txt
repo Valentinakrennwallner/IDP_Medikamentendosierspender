@@ -303,20 +303,6 @@ if(BUILD_TESTING)
     )
     add_test(NAME dosing_tests COMMAND dosing_test)
 
-<<<<<<< HEAD
-    add_executable(dosing_tolerance_test
-        ../esp32/test/dosing_tolerance_test.c
-        ../esp32/components/dosing/dosing.c
-        ../protocol/src/startup_message.c
-    )
-    target_include_directories(dosing_tolerance_test PRIVATE
-        ../protocol/include
-    )
-    target_compile_definitions(dosing_tolerance_test PRIVATE
-        DOSING_TOLERANCE_PERCENTAGE=10
-    )
-    target_compile_options(dosing_tolerance_test PRIVATE
-=======
     add_executable(wall_clock_test
         ../esp32/test/wall_clock_test.c
         ../esp32/components/wall_clock/wall_clock.c
@@ -329,14 +315,10 @@ if(BUILD_TESTING)
         ../esp32/components/wall_clock
     )
     target_compile_options(wall_clock_test PRIVATE
->>>>>>> c443b723a6faca010a86b775502cc552dc0de18e
         -Wall
         -Wextra
         -Wpedantic
     )
-<<<<<<< HEAD
-    add_test(NAME dosing_tolerance_tests COMMAND dosing_tolerance_test)
-=======
     add_test(NAME wall_clock_tests COMMAND wall_clock_test)
 
     add_executable(day_end_test
@@ -446,7 +428,6 @@ if(BUILD_TESTING)
         -Wpedantic
     )
     add_test(NAME report_buffer_tests COMMAND report_buffer_test)
->>>>>>> c443b723a6faca010a86b775502cc552dc0de18e
 
     add_executable(report_message_test
         test/report_message_test.c

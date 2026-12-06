@@ -17,12 +17,6 @@
  * local midnight, weights are milligrams.
  */
 
-<<<<<<< HEAD
-/* ESP-IDF Kconfig value; host builds use the Kconfig default. */
-#ifndef DOSING_TOLERANCE_PERCENTAGE
-#define DOSING_TOLERANCE_PERCENTAGE 5
-#endif
-=======
 /*
  * Allowed deviation for "weight corresponds to" comparisons (filling check,
  * W_after/W_before, day end). Fixed absolute value decided by the group
@@ -30,7 +24,6 @@
  * (tablets below about 70 mg) in the README of this component.
  */
 #define DOSING_TOLERANCE_MILLIGRAMS 50
->>>>>>> c443b723a6faca010a86b775502cc552dc0de18e
 /*
  * Weight of the lightest tablet. A wrong amount whose deviation from the
  * target is smaller than this is shown blue instead of red (Requirement 1.8).
@@ -91,7 +84,6 @@ typedef enum
  * Returns 0 on success, -1 if the schedule is invalid: empty, unordered,
  * more than DOSING_MAX_INTAKES intakes, overlapping intake windows, a
  * window ending after midnight, or a total above the load cell capacity.
- * Design Document, Chapter 3, Table 6, and Chapter 6, Section 6.1,
  * Requirement 2.11.
  */
 int dosing_table_create(const startup_daily_schedule_t *schedule,
@@ -99,8 +91,7 @@ int dosing_table_create(const startup_daily_schedule_t *schedule,
 
 /*
  * Check the start-up filling: the measured weight must correspond to the sum
- * of all target weights of the day. Design Document, Chapter 6, Section 6.1,
- * Requirement 2.9.
+ * of all target weights of the day. Requirement 2.9.
  */
 bool dosing_filling_is_correct(const dosing_table_t *table,
                                int32_t weight_milligrams);
@@ -108,8 +99,7 @@ bool dosing_filling_is_correct(const dosing_table_t *table,
 /*
  * Compare the measured weight with the row for the current time.
  * Returns 0 on success, -1 on invalid arguments.
- * Design Document, Chapter 6, Section 6.1, Requirements 1.6, 1.8, 2.12
- * and 2.13.
+ * Requirements 1.6, 1.8, 2.12 and 2.13.
  */
 int dosing_evaluate(const dosing_table_t *table,
                     uint32_t now_seconds,
@@ -117,11 +107,6 @@ int dosing_evaluate(const dosing_table_t *table,
                     dosing_result_t *result);
 
 /*
-<<<<<<< HEAD
- * True for results that must be reported as a warning.
- * Design Document, Chapter 6, Section 6.1, Requirement 2.13.
- */
-=======
  * Return the row of the table that contains now_seconds (seconds since local
  * midnight; from inclusive, to exclusive), or NULL if the table is missing or
  * invalid or the time lies at or after the end of the last intake window.
@@ -130,7 +115,6 @@ int dosing_evaluate(const dosing_table_t *table,
 const dosing_row_t *dosing_table_find_row(const dosing_table_t *table, uint32_t now_seconds);
 
 /* True for results that must be reported as a warning (Requirement 2.13). */
->>>>>>> c443b723a6faca010a86b775502cc552dc0de18e
 bool dosing_result_is_deviation(dosing_result_t result);
 
 #endif

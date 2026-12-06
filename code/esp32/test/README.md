@@ -214,7 +214,5 @@ run by the host CMake project in `../raspberry-pi`
 mbedTLS secure channel backend used by `secure_channel_interop_tests` in
 `../../raspberry-pi` (see `../../raspberry-pi/test/README.md`).
 
-`dosing_test.c` exercises dose evaluation on the host (`dosing_tests`), and
-`dosing_tolerance_test.c` verifies a non-default tolerance percentage
-(`dosing_tolerance_tests`). Hardware-in-the-loop tests are still needed for
-HX711, NVS, LED, BLE, and deep-sleep behavior.
+Add host-testable tests for dose evaluation, plus hardware-in-the-loop tests
+for HX711, NVS, LED, BLE, and deep-sleep behavior.

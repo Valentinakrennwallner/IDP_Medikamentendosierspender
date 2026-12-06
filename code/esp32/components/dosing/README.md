@@ -39,17 +39,8 @@ only passes plausible measurements (Requirement 2).
 
 ## Assumptions not fixed in the Design Document
 
-<<<<<<< HEAD
-- Tolerance for "corresponds to": `DOSING_TOLERANCE_PERCENTAGE`, configurable
-  in ESP-IDF menuconfig (default 5%, range 0-100%). The absolute threshold is
-  `floor(daily total target weight in mg * percentage / 100)` mg for both the
-  start-up filling check and each `W_before`/`W_after` comparison. A difference
-  equal to the threshold matches. To be verified against the noise of the real
-  load cell.
-=======
 - Tolerance for "corresponds to": `DOSING_TOLERANCE_MILLIGRAMS` = 50 mg,
   fixed (group decision, see "Tolerance" below).
->>>>>>> c443b723a6faca010a86b775502cc552dc0de18e
 - Weight of one tablet for the blue/red decision (Requirement 1.8):
   `DOSING_MIN_TABLET_WEIGHT_MILLIGRAMS` (100 mg, lightest tablet in Table 6).
   The ESP32 does not receive per-tablet weights; sending them from the

@@ -73,9 +73,6 @@ may differ; keep any deviation local and consistent with the relevant SDK API.
   The addon checks only a subset of MISRA C rules and does not establish
   project compliance; formally claiming compliance requires a suitable
   qualified toolchain, documented deviations, and review of its results.
-  The screen targets only the selected device's product sources and the shared
-  protocol; the configured build directory and directories named `build`,
-  `test`, `tests`, and `mocks` are excluded.
   The screening skips only the rules in `code/tests/misra/deviated_rules.cmake`.
   It never skips a file silently: a critical cppcheck error (syntax error,
   preprocessor `#error`, internal error, unknown macro) in any file, also in

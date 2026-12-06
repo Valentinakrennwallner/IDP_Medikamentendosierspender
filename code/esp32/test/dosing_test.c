@@ -148,6 +148,7 @@ static int test_inside_intake_window(void)
     /* Taken: W ~ W_after, LED green. */
     failures += expect_result(&table, HOURS(7) + MINUTES(30), 300, DOSING_RESULT_TAKEN);
     failures += expect_result(&table, HOURS(7) + MINUTES(30), 285, DOSING_RESULT_TAKEN);
+<<<<<<< HEAD
     failures += expect_result(&table, HOURS(7) + MINUTES(30),
                               300 + tolerance_milligrams, DOSING_RESULT_TAKEN);
     failures += expect_result(&table, HOURS(7) + MINUTES(30),
@@ -155,8 +156,22 @@ static int test_inside_intake_window(void)
                               DOSING_RESULT_WRONG_AMOUNT_SMALL);
     /* Deviation smaller than one tablet: blue. */
     failures += expect_result(&table, HOURS(7) + MINUTES(30), 350,
+=======
+    /* Tolerance boundary: exactly the tolerance is taken, 1 mg more is not. */
+    failures += expect_result(&table, HOURS(7) + MINUTES(30), 300 - DOSING_TOLERANCE_MILLIGRAMS,
+                              DOSING_RESULT_TAKEN);
+    failures += expect_result(&table, HOURS(7) + MINUTES(30),
+                              300 - DOSING_TOLERANCE_MILLIGRAMS - 1,
+>>>>>>> c443b723a6faca010a86b775502cc552dc0de18e
                               DOSING_RESULT_WRONG_AMOUNT_SMALL);
-    failures += expect_result(&table, HOURS(7) + MINUTES(30), 250,
+    /*
+     * Deviation smaller than one tablet: blue. With 100 mg per dose and a
+     * 50 mg tolerance every weight between W_after and W_before lies within
+     * the tolerance of one of them, so blue only occurs below W_after.
+     */
+    failures += expect_result(&table, HOURS(7) + MINUTES(30), 240,
+                              DOSING_RESULT_WRONG_AMOUNT_SMALL);
+    failures += expect_result(&table, HOURS(12) + MINUTES(10), 30,
                               DOSING_RESULT_WRONG_AMOUNT_SMALL);
     /* Deviation of one tablet or more: red (overdose). */
     failures += expect_result(&table, HOURS(7) + MINUTES(30), 200, DOSING_RESULT_WRONG_AMOUNT);
@@ -195,12 +210,21 @@ static int test_outside_intake_window(void)
     /* Missed dose after the window ended: red. */
     failures += expect_result(&table, HOURS(9), 400, DOSING_RESULT_MISSED);
     /* Dose only partly taken in the window, window ended: still missed. */
+<<<<<<< HEAD
     failures += expect_result(&table, HOURS(9), 350, DOSING_RESULT_MISSED);
     failures += expect_result(&table, HOURS(15), 100 + tolerance_milligrams + 1,
                               DOSING_RESULT_MISSED);
     /* Unscheduled removal between windows: red. */
     failures += expect_result(&table, HOURS(15), 50, DOSING_RESULT_UNSCHEDULED_REMOVAL);
     failures += expect_result(&table, HOURS(9), 300 - tolerance_milligrams - 1,
+=======
+    failures += expect_result(&table, HOURS(9), 360, DOSING_RESULT_MISSED);
+    failures += expect_result(&table, HOURS(15), 100 + DOSING_TOLERANCE_MILLIGRAMS + 1,
+                              DOSING_RESULT_MISSED);
+    /* Unscheduled removal between windows: red. */
+    failures += expect_result(&table, HOURS(15), 40, DOSING_RESULT_UNSCHEDULED_REMOVAL);
+    failures += expect_result(&table, HOURS(9), 300 - DOSING_TOLERANCE_MILLIGRAMS - 1,
+>>>>>>> c443b723a6faca010a86b775502cc552dc0de18e
                               DOSING_RESULT_UNSCHEDULED_REMOVAL);
     /*
      * Known limitation: an overdose inside a window is reported as an
@@ -228,7 +252,7 @@ static int test_missed_without_initial_row(void)
         return 1;
     }
     failures += expect_result(&table, HOURS(2), 200, DOSING_RESULT_MISSED);
-    failures += expect_result(&table, HOURS(2), 50, DOSING_RESULT_UNSCHEDULED_REMOVAL);
+    failures += expect_result(&table, HOURS(2), 40, DOSING_RESULT_UNSCHEDULED_REMOVAL);
     return (failures != 0) ? 1 : 0;
 }
 
@@ -294,10 +318,57 @@ static int test_day_end(void)
 }
 
 /*
+<<<<<<< HEAD
  * Verify adjacent windows and an intake at midnight create no empty rows.
  * Design Document, Chapter 3, Table 6, and Chapter 6, Section 6.1,
  * Requirement 2.11.
  */
+=======
+ * Requirement 2.11, Table 6: dosing_table_find_row() returns the row whose
+ * interval contains the time (from inclusive, to exclusive) and NULL at or
+ * after the end of the last window or for a missing or invalid table.
+ */
+static int test_find_row(void)
+{
+    dosing_table_t table;
+    const dosing_row_t *row;
+
+    if (create_table6(&table) != 0)
+    {
+        return 1;
+    }
+    row = dosing_table_find_row(&table, 0U);
+    if ((row != &table.rows[0]) || (row->phase != DOSING_PHASE_OUTSIDE_WINDOW))
+    {
+        return 1;
+    }
+    if (dosing_table_find_row(&table, HOURS(7) - 1U) != &table.rows[0])
+    {
+        return 1;
+    }
+    row = dosing_table_find_row(&table, HOURS(7));
+    if ((row != &table.rows[1]) || (row->phase != DOSING_PHASE_INTAKE_WINDOW))
+    {
+        return 1;
+    }
+    if ((dosing_table_find_row(&table, HOURS(8) - 1U) != &table.rows[1]) ||
+        (dosing_table_find_row(&table, HOURS(8)) != &table.rows[2]) ||
+        (dosing_table_find_row(&table, HOURS(19) - 1U) != &table.rows[5]))
+    {
+        return 1;
+    }
+    if ((dosing_table_find_row(&table, HOURS(19)) != NULL) ||
+        (dosing_table_find_row(&table, DOSING_SECONDS_PER_DAY) != NULL) ||
+        (dosing_table_find_row(NULL, HOURS(7)) != NULL))
+    {
+        return 1;
+    }
+    table.valid = false;
+    return (dosing_table_find_row(&table, HOURS(7)) != NULL) ? 1 : 0;
+}
+
+/* Adjacent windows have no gap row; an intake at midnight has no initial row. */
+>>>>>>> c443b723a6faca010a86b775502cc552dc0de18e
 static int test_row_layout_edge_cases(void)
 {
     static const startup_schedule_entry_t adjacent[] = {{HOURS(7), 100U}, {HOURS(8), 100U}};
@@ -432,6 +503,7 @@ int main(void)
         {"late_intake", test_late_intake},
         {"window_boundaries", test_window_boundaries},
         {"day_end", test_day_end},
+        {"find_row", test_find_row},
         {"row_layout_edge_cases", test_row_layout_edge_cases},
         {"invalid_schedules", test_invalid_schedules},
         {"invalid_evaluation_arguments", test_invalid_evaluation_arguments},

@@ -77,5 +77,13 @@ may differ; keep any deviation local and consistent with the relevant SDK API.
   protocol; the configured build directory and directories named `build`,
   `test`, `tests`, and `mocks` are excluded.
   The screening skips only the rules in `code/tests/misra/deviated_rules.cmake`.
+  It never skips a file silently: a critical cppcheck error (syntax error,
+  preprocessor `#error`, internal error, unknown macro) in any file, also in
+  an SDK header, makes the test fail and names the error, because cppcheck
+  stops analysing that file. In SDK and build headers only MISRA findings
+  are suppressed. System headers that cppcheck cannot find on its own are
+  passed with `FORCE_INCLUDE_FILES` (ESP32: `sys/queue.h` of the toolchain for
+  the NimBLE headers, path taken from the compiler in `code/esp32/CMakeLists.txt`);
+  like SDK headers, their MISRA findings are not counted.
   `ctest -R misra_deviation_list` checks that list against
   [MISRA deviations](misra-deviations.md) and does not need cppcheck.

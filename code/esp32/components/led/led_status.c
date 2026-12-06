@@ -1,7 +1,22 @@
+/*
+ * RGB status LED (KY-009, common cathode) of the ESP32 sensor node.
+ * Design Document, Chapter 1, Section 1.2, and Chapter 2, Sections 2.1 and
+ * 2.4.
+ *
+ * Deviations from the Design Document (Chapter 2, Section 2.4, Table 5 and
+ * Figure 3):
+ * - The R and G silk-screen labels of the KY-009 module used are swapped.
+ *   The wiring follows the actual LED colour: GPIO 25 drives red (pin
+ *   labelled "G"), GPIO 26 drives green (pin labelled "R"), GPIO 27 blue.
+ *   The GPIO assignment by colour is unchanged.
+ * - All three series resistors are 220 Ohm instead of 220 Ohm (red) and
+ *   160 Ohm (green, blue). Green and blue are therefore somewhat dimmer;
+ *   this does not affect the software.
+ */
 #include "led_status.h"
 
 #include "driver/gpio.h"
-#include "esp_log.h"
+#include "app_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -38,7 +53,7 @@ static void led_fault_flash_callback(void *argument)
     result = gpio_set_level(LED_RED_GPIO, fault_flash_on ? 1 : 0);
     if (result != ESP_OK)
     {
-        ESP_LOGE(TAG, "Failed to update fault LED");
+        app_log_error(TAG, "Failed to update fault LED");
     }
 }
 
@@ -93,9 +108,9 @@ static esp_err_t led_write_rgb(int red, int green, int blue)
 esp_err_t led_status_init(void)
 {
     gpio_config_t config = {
-        .pin_bit_mask = (1ULL << LED_RED_GPIO) |
-                        (1ULL << LED_GREEN_GPIO) |
-                        (1ULL << LED_BLUE_GPIO),
+        .pin_bit_mask = (1ULL << (uint32_t)LED_RED_GPIO) |
+                        (1ULL << (uint32_t)LED_GREEN_GPIO) |
+                        (1ULL << (uint32_t)LED_BLUE_GPIO),
         .mode = GPIO_MODE_OUTPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,

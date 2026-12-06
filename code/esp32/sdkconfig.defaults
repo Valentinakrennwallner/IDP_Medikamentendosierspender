@@ -12,3 +12,22 @@ CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 # Only one central (Raspberry Pi) at a time
 # (Design Document, Chapter 6, Section 6.2, Requirement 4.8)
 CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1
+
+# NimBLE host task stack: the ECDHE/PSK handshake (mbedTLS P-256) runs in
+# this task; 6144 bytes instead of the default 4096 (group decision, task 18).
+# The unused reserve is logged after each handshake step.
+CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE=6144
+
+# mbedTLS for the secure channel (components/ble/secure_channel_mbedtls.c,
+# Design Document, Chapter 2, Section 2.2, and Chapter 6, Section 6.2,
+# Requirements 4.1 and 4.2). HKDF is off by default in ESP-IDF v5.5 and is
+# needed for the session key (mbedtls_hkdf()). The other required modules
+# are on by default and are listed so that they cannot be switched off
+# unnoticed. SHA-256 and the MD/HMAC wrappers are always enabled by ESP-IDF
+# (mbedtls/esp_config.h) and have no option.
+CONFIG_MBEDTLS_HKDF_C=y
+CONFIG_MBEDTLS_ECP_C=y
+CONFIG_MBEDTLS_ECDH_C=y
+CONFIG_MBEDTLS_ECP_DP_SECP256R1_ENABLED=y
+CONFIG_MBEDTLS_AES_C=y
+CONFIG_MBEDTLS_GCM_C=y

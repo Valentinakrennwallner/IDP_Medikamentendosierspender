@@ -17,10 +17,20 @@
  * local midnight, weights are milligrams.
  */
 
+<<<<<<< HEAD
 /* ESP-IDF Kconfig value; host builds use the Kconfig default. */
 #ifndef DOSING_TOLERANCE_PERCENTAGE
 #define DOSING_TOLERANCE_PERCENTAGE 5
 #endif
+=======
+/*
+ * Allowed deviation for "weight corresponds to" comparisons (filling check,
+ * W_after/W_before, day end). Fixed absolute value decided by the group
+ * from measurements on the real load cell; rationale and system limit
+ * (tablets below about 70 mg) in the README of this component.
+ */
+#define DOSING_TOLERANCE_MILLIGRAMS 50
+>>>>>>> c443b723a6faca010a86b775502cc552dc0de18e
 /*
  * Weight of the lightest tablet. A wrong amount whose deviation from the
  * target is smaller than this is shown blue instead of red (Requirement 1.8).
@@ -107,9 +117,20 @@ int dosing_evaluate(const dosing_table_t *table,
                     dosing_result_t *result);
 
 /*
+<<<<<<< HEAD
  * True for results that must be reported as a warning.
  * Design Document, Chapter 6, Section 6.1, Requirement 2.13.
  */
+=======
+ * Return the row of the table that contains now_seconds (seconds since local
+ * midnight; from inclusive, to exclusive), or NULL if the table is missing or
+ * invalid or the time lies at or after the end of the last intake window.
+ * Requirement 2.11, Table 6.
+ */
+const dosing_row_t *dosing_table_find_row(const dosing_table_t *table, uint32_t now_seconds);
+
+/* True for results that must be reported as a warning (Requirement 2.13). */
+>>>>>>> c443b723a6faca010a86b775502cc552dc0de18e
 bool dosing_result_is_deviation(dosing_result_t result);
 
 #endif

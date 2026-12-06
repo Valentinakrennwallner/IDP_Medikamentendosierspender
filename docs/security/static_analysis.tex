@@ -1,0 +1,119 @@
+\section{Static code analysis}
+\label{sec:sca}
+
+\subsection{Tool and procedure}
+
+Cppcheck \cite{cppcheck} was chosen from the allowed tools because it is
+already used in the project for the MISRA C screening (\texttt{code/tests/misra/})
+and can analyse the code of both devices with the include paths and
+defines of the real builds. The analysis is run by the GitHub Actions
+workflow (Section~\ref{sec:state}).
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{L{3.5cm}Y}
+\toprule
+\textbf{Item} & \textbf{Value} \\
+\midrule
+Tool & ESP32: \espcppcheck, Raspberry Pi: \picppcheck \\
+Analysed code & Own code only: \texttt{code/esp32/components/}, \texttt{code/esp32/main/},
+\texttt{code/raspberry-pi/src/}, \texttt{code/protocol/src/}. Test code,
+mocks, ESP-IDF and system headers are excluded from the report. \\
+Configuration & \texttt{compile\_commands.json} of the ESP32 build (ESP-IDF v5.5.6) and of the Raspberry Pi build \\
+Options & \texttt{--enable=warning,style,performance,portability --std=c11 --inline-suppr};
+only messages about headers not found are suppressed
+(\texttt{missingInclude}, \texttt{missingIncludeSystem}). The checks
+\texttt{unusedFunction} and \texttt{information} are not enabled: at the
+analysed commit the gateway modules are not yet called from \texttt{main.c},
+so every function of the gateway would be reported as unused. \\
+Commit & \texttt{\analysedcommit} \\
+\bottomrule
+\end{tabularx}
+\caption{Procedure of the static code analysis}
+\label{tab:sca}
+\end{table}
+
+\subsection{Findings and prioritisation}
+
+The severity reported by Cppcheck is used as the risk score
+(error $>$ warning $>$ portability, performance $>$ style). Within the same
+severity, findings that can affect the run-time behaviour are ranked before
+purely stylistic findings, and findings of the same kind are assessed
+together. In total, Cppcheck reports \scatotal{} findings: ESP32
+\scaesp, Raspberry Pi \scarpi{}. Table~\ref{tab:sca_findings} lists them
+grouped into \scagroups{} finding types.
+
+{\footnotesize
+\begin{longtable}{L{0.4cm}L{3.8cm}L{0.8cm}L{1.1cm}L{4.6cm}L{2.8cm}}
+\toprule
+\textbf{No.} & \textbf{ID (count)} & \textbf{Sev.} & \textbf{Dev.} & \textbf{Locations (file:line)} & \textbf{Message} \\
+\midrule
+\endhead
+\inputrows{generated/cppcheck.tex}
+\bottomrule
+\caption{All Cppcheck findings, grouped by type and ordered by severity. Paths are relative to \texttt{code/esp32/components/}, \texttt{code/esp32/} and \texttt{code/raspberry-pi/src/}.}
+\label{tab:sca_findings}
+\end{longtable}
+}
+
+\subsection{Top 5}
+
+For each of the five findings with the highest risk score: Is it a false
+positive for this project, and why? If not, how would it have to be
+addressed?
+
+\paragraph{1. autoVariables (error, No.~1), \texttt{bluez\_central.c:1549} and \texttt{:1555} (Raspberry Pi).}
+\texttt{ble\_central\_send()} puts the address of the local variable
+\texttt{request} into the send queue of the BLE worker
+(\texttt{central->send\_head}, \texttt{send\_tail}). Cppcheck warns because
+the address of a stack object is stored in a structure that outlives the
+call. \emph{False positive.} The function blocks on
+\texttt{request.completed\_condition} until the worker has removed the
+request from the queue and completed it, and only then returns. When the
+session ends, \texttt{ble\_fail\_queued\_requests()} removes and completes
+all queued requests before \texttt{worker\_running} is cleared, and new
+requests are only accepted while the worker is running and authenticated
+(checked under the same mutex). Therefore the pointer is never used after
+the function has returned. Both findings are the same pattern (head and
+tail of the list).
+
+\paragraph{2. knownConditionTrueFalse (style), \texttt{led\_status.c:84} (ESP32).}
+In \texttt{led\_write\_rgb()}, the condition \texttt{first\_error == ESP\_OK}
+after the first \texttt{gpio\_set\_level()} call is always true, because
+\texttt{first\_error} was just initialised with \texttt{ESP\_OK}.
+\emph{True positive, no security impact.} The redundant check results from
+writing the three channels with the same pattern; the behaviour is
+correct (the first GPIO error is reported). It is ranked before the other
+style findings because it concerns a condition in the program logic; it
+can be fixed by removing the redundant part of the first condition.
+
+\paragraph{3. constParameterPointer (style), \texttt{secure\_channel} on both devices, \texttt{bluez\_central.c:1108}, \texttt{telegram.c:463}.}
+The parameter \texttt{channel} of three functions each in
+\texttt{secure\_channel\_mbedtls.c} (ESP32) and \texttt{secure\_channel.c}
+(Raspberry Pi), and \texttt{request} in \texttt{ble\_process\_send\_request()},
+are only read and could be declared as pointers to \texttt{const}.
+\emph{True positive, no security impact.} This corresponds to MISRA C:2012
+Rule 8.13 (advisory) and is fixed by adding \texttt{const}, which also lets
+the compiler detect unintended writes to the session state.
+\texttt{telegram\_heartbeat\_timeout\_alert(void *context)}, in contrast, is
+the alert callback of the heartbeat monitor, whose signature is given by the
+callback type; the function already converts the parameter to a pointer to
+\texttt{const}. \emph{False positive.}
+
+\paragraph{4. constParameterCallback (style), \texttt{telegram.c:126}, \texttt{link\_supervisor.c:28, 45, 60}.}
+The parameters are only read, but the functions are callbacks:
+\texttt{telegram\_receive\_response()} is the write callback of libcurl
+(\texttt{CURLOPT\_WRITEFUNCTION}), whose signature with \texttt{char *} is
+prescribed by libcurl, and the three functions of the link supervisor are
+passed as \texttt{int (*)(void *)} and convert the parameter to a pointer
+to \texttt{const} themselves. \emph{False positive for this project:}
+declaring the parameters \texttt{const} would require casting the
+function pointers, as Cppcheck itself notes.
+
+\paragraph{5. variableScope (style), several files on both devices.}
+Local variables are declared at the beginning of the function but only
+used in an inner block. \emph{True positive, no security impact.} The code
+follows the convention of declaring variables at the top of the function;
+moving the declarations into the inner block would reduce the risk of
+accidentally reusing a stale value and can be done without changing the
+behaviour.

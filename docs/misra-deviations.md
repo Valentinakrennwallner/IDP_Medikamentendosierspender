@@ -168,6 +168,10 @@ time on the Raspberry Pi. There is no POSIX way to read a clock or to get
 | `code/raspberry-pi/src/ble/bluez_central.c` | `clock_gettime(CLOCK_MONOTONIC)` |
 | `code/raspberry-pi/src/notifications/telegram.c` | `time_t` certificate verification time |
 | `code/raspberry-pi/src/logging/logging.c` | `clock_gettime(CLOCK_REALTIME)`, `gmtime_r()` |
+| `code/raspberry-pi/src/time_sync/ntp_clock.c` | `clock_gettime(CLOCK_REALTIME)` for the NTP-synchronised time (Requirement 1.1; task 27) |
+| `code/raspberry-pi/src/time_sync/time_service.c` | `clock_gettime(CLOCK_MONOTONIC)` and `struct timespec` for the wait of the synchronisation thread (Requirements 1.1-1.3; task 27) |
+| `code/raspberry-pi/src/notifications/notifier.c` | `clock_gettime(CLOCK_MONOTONIC)` and `struct timespec` for the retry pause of the Telegram sending thread (task 27) |
+| `code/raspberry-pi/src/main.c` | `nanosleep()` and `struct timespec` for the one-second pause of the main loop (reminder check, stop flag; task 27) |
 
 The ESP32 code and the shared `code/protocol` code are not covered. Any
 other file that includes `<time.h>` needs this record to be updated first.
@@ -184,16 +188,23 @@ runs on the ESP32 and does not depend on these files.
 
 **Mitigation:**
 
-- Only `clock_gettime()`, `gmtime_r()` and the types `time_t`,
-  `struct timespec` and `struct tm` are used. `time()`, `mktime()`,
+- Only `clock_gettime()`, `gmtime_r()`, `nanosleep()` (main loop, a
+  relative pause that the wall clock does not affect; an early return only
+  shortens one pass) and the types `time_t`, `struct timespec` and
+  `struct tm` are used. `time()`, `mktime()`,
   `localtime()`, `gmtime()`, `strftime()`, `asctime()` and `ctime()` are not
   used (checked 2026-11-20).
 - Every `clock_gettime()` and `gmtime_r()` result is checked. On failure,
   `bluez_central.c` returns 0 ms, `logging.c` prints the fixed timestamp
   `0000-00-00T00:00:00Z`, and `telegram.c` refuses to send with a
-  verification time that is not positive.
+  verification time that is not positive. `ntp_clock.c` reports "not
+  synchronised" (no schedule, no reminders), and `time_service.c` and
+  `notifier.c` wait for the stop request instead of looping without a wait.
 - Timers use `CLOCK_MONOTONIC`, which NTP corrections do not move. The wall
-  clock is only used for the certificate check and log timestamps.
+  clock is only used for the certificate check, log timestamps and, in
+  `ntp_clock.c`, as the synchronised time itself, which is accepted only
+  while the kernel reports the clock as NTP-synchronised and not before
+  2026.
 - The gateway targets 64-bit Ubuntu Server on the Raspberry Pi 4B, where
   `time_t` has 64 bits (no year-2038 overflow).
 - The screening keeps reporting every 21.10 finding; a finding in a file
@@ -220,10 +231,9 @@ POSIX offers no way to block or handle signals without `<signal.h>`.
 | File | Use |
 |---|---|
 | `code/raspberry-pi/src/logging/logging.c` | `sigemptyset()`, `sigaddset()`, `pthread_sigmask(SIG_BLOCK)` for `SIGPIPE` in the logging thread |
-| `code/raspberry-pi/src/main.c` (planned) | handling of `SIGTERM` for a clean shutdown; not implemented yet |
+| `code/raspberry-pi/src/main.c` | `sigaction()` and `sigemptyset()`: handler for `SIGTERM` and `SIGINT` (clean shutdown, saving the last valid time), `SIG_IGN` for `SIGPIPE`; type `sig_atomic_t` (task 27) |
 
-The ESP32 code and the shared `code/protocol` code are not covered. The
-`main.c` entry must be completed (functions used) when it is implemented.
+The ESP32 code and the shared `code/protocol` code are not covered.
 
 **Risk assessment:** The rule exists because signal handling has undefined
 and implementation-defined behaviour: a handler that calls functions that
@@ -238,10 +248,15 @@ hide a signal another module relies on.
   own thread with `pthread_sigmask()`, which is thread-safe; the other
   threads are not affected. `signal()` and `raise()` are not used.
 - libcurl does not use signals in `telegram.c` (`CURLOPT_NOSIGNAL`).
-- For `main.c`: termination signals must be received with `sigaction()`
-  and a handler that only sets a `volatile sig_atomic_t` flag (or with
-  `sigwait()` in a dedicated thread). Saving the last valid time happens
-  in normal program context, never in the handler.
+- `main.c` receives `SIGTERM` and `SIGINT` with `sigaction()` and a
+  handler that only sets a `volatile sig_atomic_t` flag (async-signal-safe,
+  no other access to shared data). The main loop checks the flag at least
+  once per second; stopping the threads and saving the last valid time
+  happen in normal program context, never in the handler. `SIGPIPE` is set
+  to `SIG_IGN` for the whole process, so a write to a closed socket or pipe
+  returns `EPIPE` (as `logging.c` expects) instead of ending the gateway;
+  no other signal is changed. The result of every call is checked; if one
+  fails, the gateway does not start.
 - The screening keeps reporting every 21.5 finding; a finding in a file not
   listed above is a violation.
 
@@ -287,10 +302,10 @@ headers are given to cppcheck.
 | 8.4 | 1 | Fix: `app_main()` has no prior declaration. | `app_main.c:7` |
 | 21.3 | 7 | Fix: `malloc`/`calloc`/`free` in `bluez_central.c` and `telegram.c`. Fixed in both secure channels (2026-11-20): session state is a static pool, see below. | `bluez_central.c:1404`, `:1410`, `:1496`; `telegram.c:248`, `:251` |
 | 21.6 | 4 | Fix, or deviate for `time_sync.c`, which persists the last valid time with file I/O. Fixed in `main.c` (2026-11-20); the logging module writes with `write()` and formats numbers itself, without `<stdio.h>`. | `bluez_central.c:10`, `telegram.c:9`, `time_sync.c:5` |
-| 21.10 | 3 | Covered by the record "Required deviation: Rule 21.10" above (2026-11-20, approval pending). Findings stay visible in the screening. | `bluez_central.c:14`, `telegram.c:12`, `logging.c:27` |
+| 21.10 | 7 | Covered by the record "Required deviation: Rule 21.10" above (2026-11-20, approval pending). Findings stay visible in the screening. Count updated 2026-12-05. | `bluez_central.c:14`, `telegram.c:12`, `logging.c:27`, `ntp_clock.c:11`, `time_service.c:12`, `notifier.c:11`, `main.c:21` (task 27) |
 | 21.1 | 1 | Fix: pass `_POSIX_C_SOURCE` as a compile definition in CMake instead of `#define`. | `bluez_central.c:1` |
-| 22.10 | 2 | Probably a false positive: `errno` is tested right after `strtoimax()` and `write()`, which set it; `errno` is set to zero before each call. Needs review. | `time_sync.c:184`, `logging.c:101` |
-| 21.5 | 1 | Covered by the record "Required deviation: Rule 21.5" above (2026-11-20, approval pending). Findings stay visible in the screening. | `logging.c:25` |
+| 22.10 | 4 | Probably a false positive: `errno` is tested right after `strtoimax()`, `write()` and `read()`, which set it (POSIX `read()` and `write()` set `errno` when they return -1, and `errno` is only read in that case). Needs review. Count updated 2026-12-05. | `time_sync.c:184`, `schedule.c:428`, `logging.c:101`, `device_config.c:378` (`device_config_read_all()`, task 27) |
+| 21.5 | 2 | Covered by the record "Required deviation: Rule 21.5" above (2026-11-20, approval pending). Findings stay visible in the screening. Count checked 2026-12-05. | `logging.c:25`, `main.c:15` (task 27) |
 | 7.4 | 5 | Probably a false positive: `char x[] = "..."` copies the literal into an array. Needs review. | `secure_channel.c:118`, `:119`, `:152`, `:191`, `:263` |
 | 7.2 | 1 | Artefact: `UINT64_C()` adds the suffix once `<stdint.h>` is visible. | `startup_message.c:16` |
 | 9.5 | 2 | Probably a false positive: the designators initialise struct members, not array elements. | `ble_secure_transport.c:416`, `:427` |
@@ -323,18 +338,33 @@ findings are outside the current product-source screening scope.
 
 ### Advisory rules not covered by a deviation
 
-| Rule | Count (production / test) |
-|---|---|
-| 11.5 void pointer conversion | 14 / 15 |
-| 5.9 internal identifiers unique | 3 / 8 |
-| 12.1 explicit operator precedence | 11 / 0 |
-| 8.7 external linkage used by one unit | 8 / 0 (public API not yet called) |
-| 13.3 `++` mixed with other side effects | 2 / 0 |
-| 13.4 assignment result used | 2 / 0 |
-| 18.4 pointer arithmetic | 2 / 0 |
-| 15.4 more than one `break`/`goto` in a loop | 1 / 0 |
-| 17.8 parameter modified | 1 / 0 |
-| 20.5 `#undef` | 1 / 0 |
+| Rule | Count 2026-11-19 (production / test) | Raspberry Pi production 2026-12-05 |
+|---|---|---|
+| 11.5 void pointer conversion | 14 / 15 | 13 (1) |
+| 5.9 internal identifiers unique | 3 / 8 | 96 (2) |
+| 12.1 explicit operator precedence | 11 / 0 | 6 |
+| 8.7 external linkage used by one unit | 8 / 0 (public API not yet called) | 0 |
+| 13.3 `++` mixed with other side effects | 2 / 0 | 1 |
+| 13.4 assignment result used | 2 / 0 | 2 |
+| 18.4 pointer arithmetic | 2 / 0 | 2 |
+| 15.4 more than one `break`/`goto` in a loop | 1 / 0 | 1 |
+| 17.8 parameter modified | 1 / 0 | 0 |
+| 20.5 `#undef` | 1 / 0 | 1 |
+
+The 2026-11-19 counts are from the combined screening of both devices with
+test code. The 2026-12-05 counts are from the `misra_c_screening` CTest of
+the Raspberry Pi build (production code of `src/` and `code/protocol` only);
+the ESP32 was not screened again.
+
+(1) The `void *` parameters are given by the interfaces: the thread
+function of `pthread_create()` and the `void *context` of the callbacks
+(notifier, time service, BLE central, dispatcher) are converted back to
+their object type.
+
+(2) The number comes from building the same source files twice, for the
+gateway and for a test executable: the screening reads both entries of
+`compile_commands.json` and reports every `static` identifier of such a
+file as not unique. The identifiers themselves are unique.
 
 Each needs either a fix or its own deviation record.
 

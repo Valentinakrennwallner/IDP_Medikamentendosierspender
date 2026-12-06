@@ -51,6 +51,14 @@
 #define TRANSCRIPT_MAX_SIZE (CLIENT_HELLO_SIZE + SERVER_HELLO_SIZE)
 #define SESSION_MAGIC UINT32_C(0x53434e31)
 
+/*
+ * "MDP1" at the start of every handshake and protected message
+ * (code/protocol/SECURE_CHANNEL.md), as bytes and not as a string literal,
+ * so memcmp() compares no null-terminated string (MISRA C:2012 Rules 21.14
+ * and 21.16).
+ */
+static const uint8_t PROTOCOL_MAGIC[4] = {0x4DU, 0x44U, 0x50U, 0x31U};
+
 /* Number of sessions that can be initialized at the same time. */
 #ifndef SECURE_CHANNEL_POOL_SIZE
 #define SECURE_CHANNEL_POOL_SIZE 1U
@@ -398,7 +406,7 @@ static int accept_client_hello(secure_channel_state_t *s, const uint8_t *input,
         return -1;
     }
     (void)memcpy(s->client_hello, input, CLIENT_HELLO_SIZE);
-    (void)memcpy(s->server_hello, "MDP1", 4U);
+    (void)memcpy(s->server_hello, PROTOCOL_MAGIC, sizeof(PROTOCOL_MAGIC));
     s->server_hello[4] = 2U;
     esp_fill_random(&s->server_hello[5], SECURE_CHANNEL_NONCE_SIZE);
     if ((read_peer_key(s, input) == 0) &&
@@ -462,7 +470,7 @@ int secure_channel_process_handshake(secure_channel_t *channel,
     s = state_of(channel);
     if ((s == NULL) || (s->magic != SESSION_MAGIC) || (s->established) ||
         (input_size < 5U) ||
-        (memcmp(input, "MDP1", 4U) != 0))
+        (memcmp(input, PROTOCOL_MAGIC, sizeof(PROTOCOL_MAGIC)) != 0))
     {
         return -1;
     }
@@ -474,6 +482,10 @@ int secure_channel_process_handshake(secure_channel_t *channel,
     else if ((input_size == CLIENT_FINISH_SIZE) && (input[4] == 3U) && s->started)
     {
         result = accept_client_finish(s, input);
+    }
+    else
+    {
+        /* Unexpected handshake message: result stays -1. */
     }
 
     *established = (result == 0) && s->established;
@@ -509,7 +521,7 @@ int secure_channel_seal(secure_channel_t *channel,
     {
         return -1;
     }
-    (void)memcpy(output, "MDP1", 4U);
+    (void)memcpy(output, PROTOCOL_MAGIC, sizeof(PROTOCOL_MAGIC));
     output[4] = 1U;
     output[5] = (uint8_t)message_type;
     output[6] = 0U;
@@ -573,7 +585,7 @@ int secure_channel_open(secure_channel_t *channel, const uint8_t *input, size_t 
     *plaintext_size = 0U;
     s = state_of(channel);
     if ((s == NULL) || (s->magic != SESSION_MAGIC) || !s->established ||
-        (input_size < SECURE_CHANNEL_OVERHEAD) || (memcmp(input, "MDP1", 4U) != 0) ||
+        (input_size < SECURE_CHANNEL_OVERHEAD) || (memcmp(input, PROTOCOL_MAGIC, sizeof(PROTOCOL_MAGIC)) != 0) ||
         (input[4] != 1U) || !valid_type(input[5]) || (input[6] != 0U) || (input[7] != 0U))
     {
         if ((s != NULL) && (s->magic == SESSION_MAGIC))

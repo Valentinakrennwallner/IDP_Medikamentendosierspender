@@ -8,6 +8,13 @@
 #define HEARTBEAT_ACK_TIMEOUT_MS UINT64_C(120000)
 #define HEARTBEAT_RECONNECT_INTERVAL_MS UINT64_C(5000)
 
+/*
+ * Return value of send_heartbeat: the transport was busy and sent nothing;
+ * the heartbeat is not counted and is tried again at the next tick. 0 means
+ * sent, any other value is a send failure (connection dropped).
+ */
+#define HEARTBEAT_SEND_BUSY 1
+
 typedef int (*heartbeat_send_fn)(void *context);
 typedef int (*heartbeat_disconnect_fn)(void *context);
 typedef int (*heartbeat_autonomous_fn)(void *context);
@@ -48,7 +55,11 @@ int heartbeat_client_on_disconnected(heartbeat_client_t *client,
                                      const heartbeat_client_ops_t *ops,
                                      void *context);
 
-/* Send periodic heartbeats, detect missing acknowledgements, and reconnect. */
+/*
+ * Send periodic heartbeats, detect missing acknowledgements, and reconnect.
+ * A send_heartbeat result of HEARTBEAT_SEND_BUSY leaves the timing unchanged,
+ * so the heartbeat is retried at the next tick.
+ */
 int heartbeat_client_tick(heartbeat_client_t *client,
                           uint64_t monotonic_time_ms,
                           const heartbeat_client_ops_t *ops,

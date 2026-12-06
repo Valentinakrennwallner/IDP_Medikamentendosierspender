@@ -12,8 +12,9 @@ application responsibilities.
 ESP32's canonical Bluetooth address and the 32-byte provisioned PSK in
 `ble_central_config_t`; there are no built-in credentials or partner
 addresses. The PSK must not be all zero. Supply the required
-`on_heartbeat_timeout` callback (for example
-`telegram_heartbeat_timeout_alert()`). The module scans with BlueZ, connects
+`on_heartbeat_timeout` callback (the gateway queues the warning
+"dispenser not reachable" of `alerts.c` in the notifier, see
+`src/gateway/README.md`). The module scans with BlueZ, connects
 only when the exact configured
 address is present, waits for service resolution, locates the shared service
 and characteristic UUIDs, enables notifications, then performs the client
@@ -68,15 +69,18 @@ state.
 After each BLE connection has completed its authenticated key exchange, call
 `ble_send_startup_data()` with the prepared current-day schedule and the active
 time-sync service, using `ble_central_secure_send_payload()` as its send
-callback. Do not send either value before authentication succeeds. The helper
+callback. The gateway `main()` uses `ble_send_startup_data_at()` instead: it
+takes the time that the caller has already read (`time_service_get_time()`,
+read under the lock of the time thread) and sends nothing for a time that is
+not positive. Do not send either value before authentication succeeds. The helper
 validates and encodes a versioned schedule/time payload; the callback seals it
 and returns an error if encryption or transport fails. It consumes the payload
 synchronously; the helper releases the buffer when the callback returns.
 
 The central integrates `heartbeat_monitor` with its monotonic event loop.
-Supply `telegram_heartbeat_timeout_alert()` as `on_heartbeat_timeout` when
-using Telegram alerts, with a `telegram_heartbeat_alert_context_t` containing
-protected bot credentials and the time-sync service. The central polls the
+The `on_heartbeat_timeout` callback gets the shared `callback_context`
+(in the gateway: the dispatcher) and must not block; the gateway only queues
+the Telegram warning. The central polls the
 monitor once per second and retries the configured device address every five
 seconds.
 

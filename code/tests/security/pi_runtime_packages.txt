@@ -1,0 +1,10 @@
+# Runtime components of the gateway that are not linked into the binary.
+# Read on the Raspberry Pi (Ubuntu Server 26.04.1 LTS) on 2026-12-03 after the
+# kernel update (7.0.0-1020 -> 7.0.0-1024) with:
+#   dpkg-query -W -f='${Package} ${Version} ${source:Package} ${Architecture}\n' \
+#       bluez chrony linux-image-$(uname -r)
+# Update this file when the packages on the Raspberry Pi are upgraded.
+# package version source-package architecture
+bluez 5.85-4ubuntu0.4 bluez arm64
+chrony 4.8-2ubuntu1 chrony arm64
+linux-image-7.0.0-1024-raspi 7.0.0-1024.24 linux-raspi arm64

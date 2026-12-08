@@ -41,14 +41,14 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 | 9 | Serial calibration | ESP32 | done (Valentina) |
 | 10 | Measurement with retries | ESP32 | done (Johannes) |
 | 11 | Sensor-fault state | ESP32 | done (Johannes) |
-| 12 | Filling check | ESP32 | done (ESP32, hardware-tested); end-to-end test with Pi pending (task 27) |
+| 12 | Filling check | ESP32 | done (ESP32, hardware-tested); end-to-end test with Pi passed 2026-12-07 (task 27) |
 | 13 | Expected-weight table | ESP32 | done (ESP32, hardware-tested) |
-| 14 | Dose evaluation | ESP32 | done (ESP32, hardware-tested); end-to-end test with Pi pending (task 27); open decision: tablet weight for blue |
+| 14 | Dose evaluation | ESP32 | done (ESP32, hardware-tested); end-to-end test with Pi 2026-12-07 (task 27): chain passed, result "wrong amount" due to the tolerance (known limitation, see task 1); open decision: tablet weight for blue |
 | 15 | Result reporting and buffering | ESP32 | done (Valentina) |
-| 16 | Day end and deep sleep | ESP32 | done (Valentina, ESP32, hardware-tested); end-to-end test with Pi pending (task 27) |
+| 16 | Day end and deep sleep | ESP32 | done (Valentina, ESP32, hardware-tested); day end with Pi not yet tested on the hardware (see docs/hardware-test-plan.md) |
 | 17 | PSK commissioning | ESP32 | done (Valentina) |
-| 18 | Start-up connection | ESP32 | done (Valentina) - hardware-tested without Pi, end-to-end test pending (task 27) |
-| 19 | Heartbeat and reconnect task | ESP32 | done (Valentina, ESP32, host-tested); end-to-end test with Pi pending (task 27) |
+| 18 | Start-up connection | ESP32 | done (Valentina) - hardware-tested without Pi; end-to-end test with Pi passed 2026-12-07 (task 27) |
+| 19 | Heartbeat and reconnect task | ESP32 | done (Valentina, ESP32, host-tested); end-to-end test with Pi passed 2026-12-07 (task 27) |
 | 20 | ESP32 clock | ESP32 | done (Valentina) |
 | 21 | FreeRTOS tasks and app_main | ESP32 | done (Valentina) |
 | 22 | Config loader | Pi | done |
@@ -221,7 +221,7 @@ Sensor-fault state. "Add a small state machine for sensor-fault handling (2.6, 2
 - Follow-up: the LED call (`LED_STATUS_FAULT_FLASH`), the FAULT report to the Raspberry Pi and the measurement task are wired in task 21; the FAULT report also needs task 15.
 - Issue "sensor fault on every coin removal" resolved, see task 10 (fix and hardware test 2026-11-29).
 
-### 12. Filling check — done (ESP32, hardware-tested); end-to-end test with Pi pending (task 27)
+### 12. Filling check — done (ESP32, hardware-tested); end-to-end test with Pi passed 2026-12-07 (task 27)
 Prompt (original, unchanged):
 
 ```text
@@ -265,7 +265,7 @@ Expected-weight table. "Add table_create() (2.11): from the received schedule bu
   midnight, at most 100 g in total) are documented in
   `code/esp32/components/dosing/README.md`.
 
-### 14. Dose evaluation — done (ESP32, hardware-tested); end-to-end test with Pi pending (task 27); open decision: tablet weight for blue
+### 14. Dose evaluation — done (ESP32, hardware-tested); end-to-end test with Pi 2026-12-07 (task 27): chain passed, result "wrong amount" due to the tolerance (known limitation, see task 1); open decision: tablet weight for blue
 Prompt (original, unchanged):
 
 ```text
@@ -299,7 +299,7 @@ Result reporting and buffering. "Add a fixed-size ring buffer of results (3.2). 
 - Known limitation: the Raspberry Pi does not acknowledge reports, so a report lost on the air when the connection breaks is not resent (see the component README).
 - Follow-up: the BLE transport provides the send function and calls `report_buffer_service_flush()` after every (re)connect (tasks 18, 19); the dose evaluation queues the RESULT reports (task 21).
 
-### 16. Day end and deep sleep — done (Valentina, ESP32, hardware-tested); end-to-end test with Pi pending (task 27)
+### 16. Day end and deep sleep — done (Valentina, ESP32, hardware-tested); day end with Pi not yet tested on the hardware (see docs/hardware-test-plan.md)
 Prompt (original, unchanged):
 
 ```text
@@ -322,7 +322,7 @@ ESP32 connectivity and application - PSK commissioning. Add serial-based commiss
 - Hardware test passed (2026-11-23): key entered twice (only `*` visible), saved and verified, `persistence_psk_load()` returned `PERSISTENCE_OK`; after a restart the `REPLACE` prompt appeared, different entries were detected, cancelling with `q` saved nothing and the old key stayed loadable. Calibration dialog after the `serial_line` refactoring: factor 17643 counts per gram, control measurement 8.495 g; cancelling with `q` saved nothing.
 - Follow-up: load the key at start-up, start BLE only on `PERSISTENCE_OK` and run `psk_commission()` otherwise (tasks 18, 21).
 
-### 18. Start-up connection — done (Valentina) - hardware-tested without Pi, end-to-end test pending (task 27)
+### 18. Start-up connection — done (Valentina) - hardware-tested without Pi; end-to-end test with Pi passed 2026-12-07 (task 27)
 Prompt (original, unchanged):
 
 ```text
@@ -339,7 +339,7 @@ ESP32 Implement start-up connection (3.1, 3.3): three attempts 5 s apart, then n
 - Pending end-to-end test with the Raspberry Pi (task 27 or a Pi test program): 10 s STARTUP timeout, valid and invalid STARTUP, FAULT "no time" received by the Pi, clock set from the STARTUP.
 - Decisions for steps B/C: "attempt" = 5 s advertising window, after 3 windows without a valid STARTUP flashing red; "connected" = valid STARTUP received; invalid or missing STARTUP (10 s after the handshake): FAULT "no time", then disconnect; table limits checked with `dosing_table_create()` on reception (table not registered); on reconnect only the time is used; schedule copy with `app_ble_get_startup_schedule()`; flag "no schedule" respected by the weight task's LED.
 
-### 19. Heartbeat and reconnect task — done (Valentina, ESP32, host-tested); end-to-end test with Pi pending (task 27)
+### 19. Heartbeat and reconnect task — done (Valentina, ESP32, host-tested); end-to-end test with Pi passed 2026-12-07 (task 27)
 Prompt (original, unchanged):
 
 ```text

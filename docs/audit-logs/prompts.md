@@ -97,3 +97,4 @@ The LLM prompts below were used with auto-selected Github Copilot standard model
 - Task 31: write docs/hardware-test-plan.md (hardware-in-the-loop checklist with pass/fail criteria, items passed in the end-to-end test of 2026-12-07 marked) (Claude, Claude Opus 5.5)
 - Task 32: write docs/crypto-review.md (protocol summary, STRIDE mapping, tests as evidence, known limitations checked in both backends, reviewer checklist) (Claude, Claude Opus 5.5)
 - Follow-up: document \uXXXX escapes for non-ASCII characters in the gateway config, record the Rule 21.3 deviation for bluez_central.c, note the Telegram thread stack use, list the code-check findings as known limitations in the crypto review (Claude, Claude Opus 5.5)
+- Update the task list statuses of tasks 12, 14, 16, 18 and 19 to the end-to-end test of 2026-12-07 (Claude, Claude Opus 5.5)

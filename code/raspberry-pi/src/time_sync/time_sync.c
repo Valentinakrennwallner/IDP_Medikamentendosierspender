@@ -1,9 +1,18 @@
 #include "time_sync.h"
 
 #include <errno.h>
-#include <inttypes.h>
-#include <stdio.h>
-#include <stdlib.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+/*
+ * File of the last valid time: one positive decimal number, optionally
+ * followed by one newline (the format written since the first version).
+ * Up to 31 bytes are accepted, so leading zeros remain readable.
+ */
+#define TIME_SYNC_FILE_BUFFER_SIZE 32U
+/* INT64_MAX has 19 digits; plus the newline. */
+#define TIME_SYNC_MAX_FORMATTED_LENGTH 20U
 
 /* Ensure the platform supplies all callbacks needed by the time service. */
 static bool time_sync_ops_are_valid(const time_sync_ops_t *ops)
@@ -147,6 +156,161 @@ int time_sync_step(time_sync_service_t *service, uint32_t *next_delay_seconds)
 }
 
 /*
+ * Parse the content of the last-valid-time file: one or more decimal digits,
+ * optionally followed by exactly one newline, value 1 ... INT64_MAX.
+ * Returns false for anything else (empty, sign, spaces, other characters,
+ * a second line, zero or overflow).
+ * Design Document, Chapter 6, Section 6.2, Requirement 4.10.
+ */
+static bool time_sync_parse_epoch(const char *text, size_t length, int64_t *value)
+{
+    size_t digit_count = length;
+    int64_t parsed = 0;
+    bool valid;
+    size_t index;
+
+    if ((length > 0U) && (text[length - 1U] == '\n'))
+    {
+        digit_count = length - 1U;
+    }
+    valid = (digit_count > 0U);
+
+    for (index = 0U; (index < digit_count) && valid; index++)
+    {
+        char character = text[index];
+
+        if ((character < '0') || (character > '9'))
+        {
+            valid = false;
+        }
+        else
+        {
+            int64_t digit = (int64_t)character - (int64_t)'0';
+
+            if (parsed > ((INT64_MAX - digit) / 10))
+            {
+                valid = false;
+            }
+            else
+            {
+                parsed = (parsed * 10) + digit;
+            }
+        }
+    }
+
+    if (valid && (parsed > 0))
+    {
+        *value = parsed;
+    }
+    else
+    {
+        valid = false;
+    }
+
+    return valid;
+}
+
+/*
+ * Format a positive epoch as decimal digits followed by a newline (no NUL).
+ * The buffer holds TIME_SYNC_MAX_FORMATTED_LENGTH bytes. Returns the length.
+ * Design Document, Chapter 6, Section 6.2, Requirement 4.10.
+ */
+static size_t time_sync_format_epoch(int64_t value, char text[TIME_SYNC_MAX_FORMATTED_LENGTH])
+{
+    static const char digit_characters[] = "0123456789";
+    char reversed[TIME_SYNC_MAX_FORMATTED_LENGTH];
+    int64_t remaining = value;
+    size_t count = 0U;
+    size_t index;
+
+    do
+    {
+        int64_t digit = remaining % 10;
+
+        reversed[count] = digit_characters[digit];
+        count++;
+        remaining /= 10;
+    } while ((remaining > 0) && (count < (TIME_SYNC_MAX_FORMATTED_LENGTH - 1U)));
+
+    for (index = 0U; index < count; index++)
+    {
+        text[index] = reversed[count - 1U - index];
+    }
+    text[count] = '\n';
+
+    return count + 1U;
+}
+
+/*
+ * Read the whole file into the buffer. Returns false on a read error or if
+ * the file does not fit the buffer (it is then not a valid time file).
+ * Design Document, Chapter 6, Section 6.2, Requirement 4.10.
+ */
+static bool time_sync_read_file(int descriptor, char *buffer, size_t capacity, size_t *length)
+{
+    size_t total = 0U;
+    bool done = false;
+    bool valid = true;
+
+    while (!done && valid)
+    {
+        ssize_t count = read(descriptor, &buffer[total], capacity - total);
+
+        if (count > 0)
+        {
+            total += (size_t)count;
+            /* A full buffer means the file is too long. */
+            valid = (total < capacity);
+        }
+        else if (count == 0)
+        {
+            done = true;
+        }
+        else if (errno == EINTR)
+        {
+            /* Interrupted by a signal: retry. */
+        }
+        else
+        {
+            valid = false;
+        }
+    }
+
+    *length = total;
+    return valid;
+}
+
+/*
+ * Write all bytes, repeating partial writes. Returns false on an error.
+ * Design Document, Chapter 6, Section 6.2, Requirement 4.10.
+ */
+static bool time_sync_write_all(int descriptor, const char *text, size_t length)
+{
+    size_t written = 0U;
+    bool valid = true;
+
+    while ((written < length) && valid)
+    {
+        ssize_t count = write(descriptor, &text[written], length - written);
+
+        if (count > 0)
+        {
+            written += (size_t)count;
+        }
+        else if ((count < 0) && (errno == EINTR))
+        {
+            /* Interrupted by a signal: retry. */
+        }
+        else
+        {
+            valid = false;
+        }
+    }
+
+    return valid;
+}
+
+/*
  * Restore the last valid epoch for pre-NTP TLS certificate checks.
  * Design Document, Chapter 2, Section 2.1 (Telegram connection) and Chapter
  * 6, Section 6.2, Requirement 4.10.
@@ -154,50 +318,34 @@ int time_sync_step(time_sync_service_t *service, uint32_t *next_delay_seconds)
 int time_sync_load_last_valid_time(time_sync_service_t *service,
                                    const char *path)
 {
-    char buffer[32];
-    char *end = NULL;
-    intmax_t parsed_time;
-    int trailing_character;
-    int file_error;
-    int close_result;
-    FILE *file;
+    char buffer[TIME_SYNC_FILE_BUFFER_SIZE];
+    size_t length = 0U;
+    int64_t parsed_time = 0;
+    int descriptor;
+    bool valid;
 
     if ((service == NULL) || (path == NULL))
     {
         return -1;
     }
 
-    file = fopen(path, "r");
-    if (file == NULL)
+    descriptor = open(path, O_RDONLY | O_CLOEXEC);
+    if (descriptor < 0)
     {
         return -1;
     }
 
-    if (fgets(buffer, sizeof(buffer), file) == NULL)
+    valid = time_sync_read_file(descriptor, buffer, sizeof(buffer), &length);
+    if (close(descriptor) != 0)
     {
-        (void)fclose(file);
-        return -1;
+        valid = false;
     }
-
-    errno = 0;
-    parsed_time = strtoimax(buffer, &end, 10);
-    if ((errno != 0) || (end == buffer) || (parsed_time <= 0) ||
-        ((*end != '\0') && (*end != '\n')))
-    {
-        (void)fclose(file);
-        return -1;
-    }
-
-    trailing_character = fgetc(file);
-    file_error = ferror(file);
-    close_result = fclose(file);
-    if ((trailing_character != EOF) || (file_error != 0) ||
-        (close_result != 0) || (parsed_time > INT64_MAX))
+    if (!valid || !time_sync_parse_epoch(buffer, length, &parsed_time))
     {
         return -1;
     }
 
-    service->last_valid_unix_time = (int64_t)parsed_time;
+    service->last_valid_unix_time = parsed_time;
     service->has_synchronized_time = false;
     service->has_last_valid_time = true;
     return 0;
@@ -205,15 +353,17 @@ int time_sync_load_last_valid_time(time_sync_service_t *service,
 
 /*
  * Persist the last valid epoch for TLS certificate checks after restart.
+ * A new file is created with mode 600 (owner only).
  * Design Document, Chapter 2, Section 2.1 (Telegram connection) and Chapter
  * 6, Section 6.2, Requirement 4.10.
  */
 int time_sync_save_last_valid_time(const time_sync_service_t *service,
                                    const char *path)
 {
-    FILE *file;
-    int write_result;
-    int close_result;
+    char text[TIME_SYNC_MAX_FORMATTED_LENGTH];
+    size_t length;
+    int descriptor;
+    bool valid;
 
     if ((service == NULL) || (path == NULL) ||
         !service->has_last_valid_time || (service->last_valid_unix_time <= 0))
@@ -221,18 +371,19 @@ int time_sync_save_last_valid_time(const time_sync_service_t *service,
         return -1;
     }
 
-    file = fopen(path, "w");
-    if (file == NULL)
+    descriptor = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC,
+                      (mode_t)(S_IRUSR | S_IWUSR));
+    if (descriptor < 0)
     {
         return -1;
     }
 
-    write_result = fprintf(file, "%" PRId64 "\n", service->last_valid_unix_time);
-    close_result = fclose(file);
-    if ((write_result < 0) || (close_result != 0))
+    length = time_sync_format_epoch(service->last_valid_unix_time, text);
+    valid = time_sync_write_all(descriptor, text, length);
+    if (close(descriptor) != 0)
     {
-        return -1;
+        valid = false;
     }
 
-    return 0;
+    return valid ? 0 : -1;
 }

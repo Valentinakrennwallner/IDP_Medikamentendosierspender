@@ -1,0 +1,54 @@
+# Host tests and checks of the Raspberry Pi CMake project on every push and
+# pull request to main: strict build (-Werror), ESP32 (mbedTLS) <-> Raspberry
+# Pi (OpenSSL) interop check, loopback test, all host tests, MISRA screening
+# and deviation list. The steps are in code/tests/run_host_checks.sh, which
+# can also be run locally. The ESP32 firmware itself (ESP-IDF) is not built
+# here; see security-scan.yml for the ESP32 scan.
+
+name: Host tests and checks
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-checks:
+    runs-on: ubuntu-latest
+    # Same Ubuntu release as the Raspberry Pi and the WSL build (GCC 15,
+    # OpenSSL 3.5, mbedTLS 3.6, cppcheck 2.19).
+    container: ubuntu:26.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build dependencies and tools
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+            git ca-certificates build-essential cmake pkg-config python3 cppcheck \
+            libssl-dev libcurl4-openssl-dev libdbus-1-dev libjson-c-dev libmbedtls-dev
+          gcc --version | head -n 1
+          cppcheck --version
+
+      - uses: actions/checkout@v4
+
+      - name: Host tests and checks
+        run: bash code/tests/run_host_checks.sh
+
+      - name: Upload MISRA screening report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: misra-report-raspberry-pi-${{ github.sha }}
+          path: |
+            code/raspberry-pi/build-host-checks/misra_report_raspberry-pi.txt
+            code/raspberry-pi/build-host-checks/misra_checkers_raspberry-pi.txt
+          if-no-files-found: ignore

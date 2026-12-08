@@ -26,4 +26,5 @@ code/esp32/sdkconfig.old
 
 # Raspberry Pi build output and device secrets
 code/raspberry-pi/build/
+code/raspberry-pi/build-host-checks/
 code/raspberry-pi/config/device.json

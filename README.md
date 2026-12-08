@@ -110,6 +110,28 @@ format (`code/protocol/SECURE_CHANNEL.md`) are identical on both devices.
   cmake --build code/raspberry-pi/build
   ```
 
+### Host tests and checks
+
+`code/tests/run_host_checks.sh` runs all checks that need no hardware: a
+strict build of `code/raspberry-pi` (the warning flags of the normal build,
+`-Wall -Wextra -Wpedantic`, plus `-Werror`) in
+`code/raspberry-pi/build-host-checks`, the ESP32 (mbedTLS) <-> Raspberry Pi
+(OpenSSL) interoperability check `secure_channel_interop_tests` (fails if
+mbedTLS 3.6 is missing), the loopback integration test, all host tests and
+the MISRA screening with the deviation list:
+
+```sh
+bash code/tests/run_host_checks.sh
+# or, from an existing build directory:
+cmake --build code/raspberry-pi/build --target host_checks
+```
+
+The GitHub Actions workflow `.github/workflows/host-checks.yml` ("Host
+tests and checks") runs the same script on every push and pull request to
+`main` in an Ubuntu 26.04 container (the same release as the Raspberry Pi)
+and keeps the MISRA report as an artifact. The ESP32 firmware itself is not
+built there.
+
 ### Time synchronisation on the Raspberry Pi
 
 Ubuntu Server 26.04 uses chrony as NTP client, and all default time sources

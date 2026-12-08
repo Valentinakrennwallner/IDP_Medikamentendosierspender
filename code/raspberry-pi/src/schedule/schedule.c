@@ -275,8 +275,23 @@ static void schedule_sort_intakes(schedule_t *schedule)
 }
 
 /*
- * Check the ordered intakes: 1 h windows must not overlap or pass midnight,
- * and the daily total must fit the load cell. Also rejects equal times.
+ * Return true if the 1 h intake window [time, time + 1 h) overlaps the hour
+ * of the summer/winter time switch [02:00, 03:00) local time. On the switch
+ * days that hour does not exist or is passed twice, so the window would be
+ * shortened or evaluated twice.
+ * Design Document, Chapter 6, Section 6.1, Requirements 1.10 and 2.11.
+ */
+static bool schedule_window_touches_time_switch(uint32_t time_seconds)
+{
+    return (time_seconds < SCHEDULE_TIME_SWITCH_END_SECONDS) &&
+           ((time_seconds + SCHEDULE_INTAKE_WINDOW_SECONDS) > SCHEDULE_TIME_SWITCH_START_SECONDS);
+}
+
+/*
+ * Check the ordered intakes: 1 h windows must not overlap, pass midnight or
+ * overlap the hour of the time switch (02:00-03:00), and the daily total
+ * must fit the load cell. Also rejects equal times.
+ * Design Document, Chapter 6, Section 6.1, Requirements 1.10 and 2.11.
  */
 static bool schedule_check_intakes(schedule_t *schedule)
 {
@@ -290,6 +305,7 @@ static bool schedule_check_intakes(schedule_t *schedule)
         uint32_t window_end = intake->time_seconds + SCHEDULE_INTAKE_WINDOW_SECONDS;
 
         if ((window_end > SCHEDULE_SECONDS_PER_DAY) ||
+            schedule_window_touches_time_switch(intake->time_seconds) ||
             (((index + 1U) < schedule->intake_count) &&
              (window_end > schedule->intakes[index + 1U].time_seconds)) ||
             (intake->target_weight_milligrams > (SCHEDULE_MAX_TOTAL_MILLIGRAMS - total)))

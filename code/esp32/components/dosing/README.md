@@ -82,8 +82,9 @@ Rationale:
   (tolerance plus measurement error), so that a missing tablet cannot fall
   within the tolerance.
 - Comparison is a closed interval: a deviation of exactly 50 mg counts as
-  "corresponds", 51 mg does not (host tests `dosing_tests`,
-  `day_end_tests`).
+  "corresponds", 51 mg does not, above and below the expected weight (host
+  tests `dosing_tests`: filling check and comparison with W_after;
+  `day_end_tests`: day-end check).
 
 **System limit:** tablets lighter than about 70 mg (e.g. Sofran, about
 27 mg) cannot be detected reliably; a missing tablet of that weight may be
@@ -108,6 +109,13 @@ target value is used.
 
 ## Known limitations
 
+- Tolerance and prototype mechanics (end-to-end test of 2026-12-07): with the
+  load cell fixed with tape and calibrated with a single 7.5 g coin, 50 mg
+  proved very tight. Two 1-cent coins (4.6 g) were never accepted as the
+  filling, the calibration coin was, and the removal of the coin was rated
+  "wrong amount". The value stays 50 mg; a firm mounting, a calibration with
+  a heavier reference weight or a larger tolerance is a team decision (see
+  `docs/tasklist.md`, task 27, finding (a)).
 - The evaluation is stateless (current row and current weight only). An
   overdose inside an intake window (`DOSING_RESULT_WRONG_AMOUNT`) therefore
   becomes `DOSING_RESULT_UNSCHEDULED_REMOVAL` once the window has ended.

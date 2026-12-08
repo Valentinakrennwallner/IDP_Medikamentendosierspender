@@ -24,6 +24,19 @@ validation before initial NTP synchronization. After each successful sync the
 service retains the epoch; call `time_sync_save_last_valid_time()` during
 graceful shutdown. File errors are returned to the caller.
 
+File format (unchanged): one positive decimal number of seconds since
+1970, followed by a newline, e.g. `1765180800\n`. Reading and writing use
+`open()`/`read()`/`write()`/`close()` and the number is formatted and parsed
+in the module, without `<stdio.h>` (MISRA C:2012 Rule 21.6). Accepted when
+loading: 1 to 31 bytes of digits, optionally followed by exactly one
+newline, value 1 to `INT64_MAX`; leading zeros are allowed. Rejected: an
+empty file, zero, a sign, spaces, a second line, other characters and
+values above `INT64_MAX`. Before the change, `strtoimax()` also accepted
+leading spaces and a `+` sign; the gateway never wrote them, so existing
+files stay readable. A new file is created with mode 600; an existing file
+keeps its mode. `_POSIX_C_SOURCE` is set for `time_sync.c` in
+`CMakeLists.txt` (`O_CLOEXEC`).
+
 ## Platform callbacks and thread (task 27, step 2; completes task 25)
 
 `ntp_clock.c` provides the callbacks for the Raspberry Pi:

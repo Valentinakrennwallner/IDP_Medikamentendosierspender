@@ -30,6 +30,28 @@ Never log these values or the message body. Build only the minimum reminder
 or warning text required (Chapter 6, Sections 6.1–6.2, Requirements 1.2,
 1.10–1.11, 2.6, 2.10, 2.13, 3.5, and 4.5).
 
+The request URL and the POST body are built without `<stdio.h>` and
+without heap memory (MISRA C:2012 Rules 21.6 and 21.3):
+`telegram_build_url()` and `telegram_build_post_fields()` concatenate the
+parts with `bounded_text_append()` (`src/text`) into fixed buffers sized for
+the longest accepted token (128 characters), chat id (128) and message
+(4096 bytes, URL-encoded up to three bytes each). A request that does not
+fit is not sent (`TELEGRAM_RESULT_REQUEST_FAILED`, as before). Both buffers
+are wiped with `OPENSSL_cleanse()` after the request, since they hold the
+token and the text. The two builders are public only for the host tests
+(`telegram_tests`).
+
+Stack use: the two buffers are local arrays of `telegram_send_message()`,
+192 bytes (`TELEGRAM_URL_CAPACITY`) and 12704 bytes
+(`TELEGRAM_POST_CAPACITY`), together about 12.6 KiB. The function runs in
+the sending thread of `notifier`, which `notifier_start()` creates with
+default attributes (`pthread_create(..., NULL, ...)`, no
+`pthread_attr_setstacksize()`). With glibc the default thread stack is the
+`RLIMIT_STACK` soft limit, 8 MiB on Ubuntu (`ulimit -s` = 8192), so the
+buffers use well under 1 % of it, plus what libcurl and OpenSSL need. If a
+custom stack size is ever set for this thread, it must stay far above
+these 12.6 KiB, or the buffers must be moved to static storage.
+
 This implementation requires libcurl built with the OpenSSL TLS backend so
 the certificate verification epoch can be set. It returns an explicit error
 when the backend is unavailable. The application must load the saved time

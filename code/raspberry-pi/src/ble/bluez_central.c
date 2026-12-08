@@ -3,11 +3,11 @@
 #include "bluez_central.h"
 
 #include "../../../protocol/include/ble_wire.h"
+#include "../text/bounded_text.h"
 
 #include <dbus/dbus.h>
 #include <openssl/crypto.h>
 #include <pthread.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -391,7 +391,7 @@ static bool ble_find_device(DBusMessage *objects,
                 (strcasecmp(address, wanted_address) == 0) &&
                 (path != NULL) && (strlen(path) < path_capacity))
             {
-                (void)snprintf(device_path, path_capacity, "%s", path);
+                (void)bounded_text_copy(device_path, path_capacity, path);
                 *services_resolved = (resolved != FALSE);
                 return true;
             }
@@ -448,7 +448,7 @@ static bool ble_find_gatt_path(DBusMessage *objects,
                     (strcmp(parent, wanted_parent) == 0) && (path != NULL) &&
                     (strlen(path) < path_capacity))
                 {
-                    (void)snprintf(found_path, path_capacity, "%s", path);
+                    (void)bounded_text_copy(found_path, path_capacity, path);
                     return true;
                 }
             }
@@ -1412,8 +1412,8 @@ ble_central_t *ble_central_create(const ble_central_config_t *config)
         free(central);
         return NULL;
     }
-    (void)snprintf(central->device_address, sizeof(central->device_address),
-                   "%s", config->device_address);
+    (void)bounded_text_copy(central->device_address, sizeof(central->device_address),
+                            config->device_address);
     for (index = 0U; index < BLE_CENTRAL_ADDRESS_SIZE - 1U; index++)
     {
         if ((central->device_address[index] >= 'a') &&
@@ -1423,8 +1423,8 @@ ble_central_t *ble_central_create(const ble_central_config_t *config)
                 (char)(central->device_address[index] - 'a' + 'A');
         }
     }
-    (void)snprintf(central->adapter_path, sizeof(central->adapter_path), "%s",
-                   adapter_path);
+    (void)bounded_text_copy(central->adapter_path, sizeof(central->adapter_path),
+                            adapter_path);
     (void)memcpy(central->psk, config->psk, sizeof(central->psk));
     central->on_event = config->on_event;
     central->on_message = config->on_message;

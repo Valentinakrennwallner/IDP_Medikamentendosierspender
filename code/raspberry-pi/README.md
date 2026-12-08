@@ -43,7 +43,3 @@ what `main()` does. Modules:
 
 The sample configuration is illustrative only. Validate its schema and
 permissions at startup before using it.
-
-The dose-weight tolerance is configured separately on the ESP32 through
-menuconfig (`CONFIG_DOSING_TOLERANCE_PERCENTAGE`); it is not part of the
-Raspberry Pi schedule configuration.

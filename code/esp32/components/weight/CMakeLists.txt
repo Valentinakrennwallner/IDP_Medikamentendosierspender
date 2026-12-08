@@ -1,5 +1,5 @@
 idf_component_register(
     SRCS "weight.c"
     INCLUDE_DIRS "."
-    REQUIRES driver esp_timer esp_rom freertos
+    REQUIRES esp_driver_gpio esp_timer esp_rom freertos
 )

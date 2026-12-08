@@ -101,3 +101,4 @@ The LLM prompts below were used with auto-selected Github Copilot standard model
 - Update the Extended Security Document to the security scan of commit e00fd1a (regenerated tables, analysed state, Top 5 CVEs and Cppcheck findings, STRIDE threats D3, E2, T3, T4, S4, references, table widths) (Claude, Claude Opus 5.5)
 - Follow-up to the security document update: reword the later-commits sentence, note the ECH check on amd64 and the BCM43455 controller, describe in E2 that the gateway ran as root in the end-to-end test (Claude, Claude Opus 5.5)
 - Rename node P4 in the data flow diagram of the security document to match the element table (Claude, Claude Opus 5.5)
+- Reword the later-commits sentence in the security document (weight component build dependency, bench utility utils/esp32-weight/), rebuild the PDF (Claude, Claude Opus 5.5)

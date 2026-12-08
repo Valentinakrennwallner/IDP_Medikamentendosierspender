@@ -1,5 +1,5 @@
 idf_component_register(
     SRCS "led_status.c"
     INCLUDE_DIRS "."
-    REQUIRES driver esp_timer app_log
+    REQUIRES esp_driver_gpio esp_timer app_log freertos
 )

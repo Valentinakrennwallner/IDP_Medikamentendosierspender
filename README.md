@@ -15,6 +15,8 @@ for system behavior and safety/security requirements.
 - `docs/` contains the design specification.
 - [`utils/esp32-weight/`](utils/esp32-weight/README.md) contains a standalone
   bench-only ESP32 application that prints HX711 weight readings to stdout.
+- [`utils/esp32-led/`](utils/esp32-led/README.md) contains a standalone
+  bench-only ESP32 application that repeatedly flashes the RGB LED channels.
 
 See [Code style](docs/code-style.md) for C formatting, safety, and security
 conventions.

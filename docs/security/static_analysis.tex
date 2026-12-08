@@ -23,9 +23,9 @@ Configuration & \texttt{compile\_commands.json} of the ESP32 build (ESP-IDF v5.5
 Options & \texttt{--enable=warning,style,performance,portability --std=c11 --inline-suppr};
 only messages about headers not found are suppressed
 (\texttt{missingInclude}, \texttt{missingIncludeSystem}). The checks
-\texttt{unusedFunction} and \texttt{information} are not enabled: at the
-analysed commit the gateway modules are not yet called from \texttt{main.c},
-so every function of the gateway would be reported as unused. \\
+\texttt{unusedFunction} and \texttt{information} are not enabled. The scan
+configuration was kept unchanged from the previous scan, so that the
+results of the two scans can be compared. \\
 Commit & \texttt{\analysedcommit} \\
 \bottomrule
 \end{tabularx}
@@ -44,7 +44,7 @@ together. In total, Cppcheck reports \scatotal{} findings: ESP32
 grouped into \scagroups{} finding types.
 
 {\footnotesize
-\begin{longtable}{L{0.4cm}L{3.8cm}L{0.8cm}L{1.1cm}L{4.6cm}L{2.8cm}}
+\begin{longtable}{L{0.7cm}L{4.0cm}L{0.8cm}L{1.2cm}L{4.1cm}L{2.8cm}}
 \toprule
 \textbf{No.} & \textbf{ID (count)} & \textbf{Sev.} & \textbf{Dev.} & \textbf{Locations (file:line)} & \textbf{Message} \\
 \midrule
@@ -62,7 +62,7 @@ For each of the five findings with the highest risk score: Is it a false
 positive for this project, and why? If not, how would it have to be
 addressed?
 
-\paragraph{1. autoVariables (error, No.~1), \texttt{bluez\_central.c:1549} and \texttt{:1555} (Raspberry Pi).}
+\paragraph{1. autoVariables (error, No.~1), \texttt{bluez\_central.c:1551} and \texttt{:1557} (Raspberry Pi).}
 \texttt{ble\_central\_send()} puts the address of the local variable
 \texttt{request} into the send queue of the BLE worker
 (\texttt{central->send\_head}, \texttt{send\_tail}). Cppcheck warns because
@@ -87,7 +87,7 @@ correct (the first GPIO error is reported). It is ranked before the other
 style findings because it concerns a condition in the program logic; it
 can be fixed by removing the redundant part of the first condition.
 
-\paragraph{3. constParameterPointer (style), \texttt{secure\_channel} on both devices, \texttt{bluez\_central.c:1108}, \texttt{telegram.c:463}.}
+\paragraph{3. constParameterPointer (style), \texttt{secure\_channel} on both devices, \texttt{bluez\_central.c:1110}.}
 The parameter \texttt{channel} of three functions each in
 \texttt{secure\_channel\_mbedtls.c} (ESP32) and \texttt{secure\_channel.c}
 (Raspberry Pi), and \texttt{request} in \texttt{ble\_process\_send\_request()},
@@ -95,12 +95,8 @@ are only read and could be declared as pointers to \texttt{const}.
 \emph{True positive, no security impact.} This corresponds to MISRA C:2012
 Rule 8.13 (advisory) and is fixed by adding \texttt{const}, which also lets
 the compiler detect unintended writes to the session state.
-\texttt{telegram\_heartbeat\_timeout\_alert(void *context)}, in contrast, is
-the alert callback of the heartbeat monitor, whose signature is given by the
-callback type; the function already converts the parameter to a pointer to
-\texttt{const}. \emph{False positive.}
 
-\paragraph{4. constParameterCallback (style), \texttt{telegram.c:126}, \texttt{link\_supervisor.c:28, 45, 60}.}
+\paragraph{4. constParameterCallback (style), \texttt{telegram.c:140}, \texttt{link\_supervisor.c:28, 45, 60}.}
 The parameters are only read, but the functions are callbacks:
 \texttt{telegram\_receive\_response()} is the write callback of libcurl
 (\texttt{CURLOPT\_WRITEFUNCTION}), whose signature with \texttt{char *} is

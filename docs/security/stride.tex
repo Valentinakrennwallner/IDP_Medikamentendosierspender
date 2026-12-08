@@ -59,7 +59,7 @@ Figure~\ref{fig:dfd} shows the resulting DFD.
 % ---------------- Raspberry Pi ----------------
 \node[proc] (P5) at (11.9,4)  {P5\\bluetoothd (BlueZ)};
 \node[proc] (P3) at (15.6,4)  {P3\\Gateway BLE central, secure channel};
-\node[proc] (P4) at (19.8,4)  {P4\\Schedule, time sync, Telegram};
+\node[proc] (P4) at (19.8,4)  {P4\\Config, schedule, time sync, Telegram};
 \node[store](D2) at (15.6,0.9){D2 Configuration\\file};
 \node[store](D3) at (20.7,0.9){D3 Last valid time};
 % ---------------- external ----------------
@@ -120,11 +120,11 @@ E5 & NTP servers & Time sources of the Raspberry Pi (\texttt{ntp.ubuntu.com}, au
 P1 & Measurement and dose evaluation (ESP32) & Components \texttt{weight}, \texttt{weight\_monitor}, \texttt{sensor\_fault}, \texttt{dose\_monitor}, \texttt{dosing}, \texttt{day\_end}, \texttt{led}, \texttt{calibration}, \texttt{psk\_commissioning}, \texttt{app\_log}; tasks of \texttt{main/}. \\
 P2 & ESP32 secure BLE transport & NimBLE GATT server (one characteristic with Write and Notify), components \texttt{ble} (secure channel, fragmentation), \texttt{startup\_session}, \texttt{link\_supervisor}, \texttt{report\_buffer}. \\
 P3 & Gateway BLE central and secure channel (Raspberry Pi) & Modules \texttt{ble} (BlueZ central, message dispatch, heartbeat monitor, start-up transfer) and \texttt{secure\_channel} (OpenSSL). \\
-P4 & Schedule, time synchronisation and Telegram (Raspberry Pi) & Modules \texttt{schedule}, \texttt{time\_sync}, \texttt{notifications}, \texttt{logging}. \\
+P4 & Configuration, schedule, time synchronisation and Telegram (Raspberry Pi) & Main program and modules \texttt{gateway} (events, reminder tracking), \texttt{config}, \texttt{schedule}, \texttt{alerts}, \texttt{time\_sync}, \texttt{notifications} (Telegram, sending thread \texttt{notifier}), \texttt{logging}. \\
 P5 & bluetoothd (BlueZ) & System daemon; the gateway uses its D-Bus API (\texttt{org.bluez.Device1}, \texttt{GattCharacteristic1}: \texttt{WriteValue}, \texttt{StartNotify}). \\
 D1 & NVS of the ESP32 & Calibration factor, tare offset and PSK in the non-volatile storage (not encrypted). \\
 D2 & Configuration file & JSON file with medication names, tablet weights, intake times, BLE address of the ESP32, PSK and Telegram bot token and chat ID; mode 600. \\
-D3 & Last valid time & Epoch saved at shutdown, used for the certificate check before the first NTP synchronisation. \\
+D3 & Last valid time & Epoch saved after each successful synchronisation and at shutdown, used for the certificate check before the first NTP synchronisation. \\
 \bottomrule
 \caption{Elements of the data flow diagram}
 \label{tab:dfd_elements}
@@ -214,7 +214,7 @@ into account.
 \begin{table}[H]
 \centering
 \small
-\begin{tabularx}{\textwidth}{L{0.8cm}YY}
+\begin{tabularx}{\textwidth}{L{1.1cm}YY}
 \toprule
 \textbf{Value} & \textbf{Likelihood (L)} & \textbf{Impact (I)} \\
 \midrule
@@ -242,7 +242,7 @@ implementation: M = mitigated, P = partially mitigated, O = open
 \endhead
 D1 & DoS & P2, TB1 & An attacker occupies the only BLE connection of the ESP32, so that the Raspberry Pi cannot connect. & 3 & 2 & 6 & O \\
 D2 & DoS & TB1 & Jamming of the 2.4\,GHz band interrupts the BLE connection. & 2 & 2 & 4 & P \\
-D3 & DoS & F15, E4 & The Telegram API is unreachable or blocked; reminders and warnings are lost. & 2 & 2 & 4 & O \\
+D3 & DoS & F15, E4 & The Telegram API is unreachable or blocked; reminders and warnings are lost. & 2 & 2 & 4 & P \\
 R1 & Repudi\-ation & P1--P4 & No persistent record of intakes, warnings and security events. & 2 & 2 & 4 & O \\
 I1 & Info.\ discl. & F6--F8 & Eavesdropping on the BLE link reveals metadata (message types, timing, number of intakes). & 2 & 2 & 4 & P \\
 S1 & Spoofing & P2 & Any BLE central can connect to the ESP32 anonymously, since authentication only takes place in the handshake. & 3 & 1 & 3 & P \\
@@ -318,33 +318,29 @@ itself cannot be prevented.
 network blocks the connection to \texttt{api.telegram.org} (e.g.\ by
 deauthentication of the Wi-Fi or DNS manipulation).
 
-\textbf{Vulnerability.} \texttt{telegram\_send\_message()} sends every
-message with a single HTTPS request with a bounded timeout and returns an
-error. At the analysed commit, the module does not repeat failed messages,
-and the gateway main program, which would call it, is not yet integrated
-(\texttt{main.c} only starts and stops the logging). A failed reminder or
-warning is therefore lost unless the caller repeats it.
+\textbf{Vulnerability.} Telegram is the only path for reminders and
+warnings. \texttt{telegram\_send\_message()} sends one message with a single
+HTTPS request with a bounded timeout. The gateway does not call it
+directly: the main program queues every reminder and warning with
+\texttt{notifier\_post()}, and the module \texttt{notifier} sends them in
+its own thread. The queue holds 16 texts; when it is full, the oldest text
+is dropped so that the newest warning is kept. A failed message is repeated
+after 10\,s, 20\,s, 40\,s~\ldots\ and then every 5\,min, without a limit,
+until the Telegram API is reachable again; later texts wait in the queue in
+their order. The BLE and time threads only queue texts and never wait for
+the network. The queue is held in RAM only.
 
 \textbf{Assessment.} L = 2, I = 2, risk = 4. The LED feedback on the ESP32
-is not affected, but reminders and warnings about missed doses do not
-reach the patient.
+is not affected. A short outage only delays reminders and warnings; during
+a long outage they do not reach the patient in time, and they are lost if
+more than 16 texts are waiting or the gateway is stopped or restarted
+before they were delivered.
 
-\textbf{Mitigation.} Not mitigated at the analysed commit. Planned for the
-integration of the gateway: keep failed messages in a queue and repeat them
-until the Telegram API is reachable again.
-
-\textbf{Update after the analysed commit (task 27).} Implemented after the
-analysed commit (task 27), therefore not part of this analysis: the module
-\texttt{notifier} sends all reminders and warnings in its own thread from a
-queue of 16 texts and repeats a failed message after 10\,s, 20\,s,
-40\,s~\ldots\ and then every 5\,min, without a limit, until the Telegram
-API is reachable again. Later texts wait in the queue in their order. The
-BLE and time threads only queue texts and never wait for the network.
-Remaining risk: during a very long outage, more than 16 waiting texts make
-the queue drop the oldest one, and texts still waiting are lost when the
-gateway is stopped. The status in Table~\ref{tab:threats} stays ``O'' for
-the analysed commit; after a new scan it becomes ``P''
-(partially mitigated).
+\textbf{Mitigation.} Partially mitigated by the queue and the repetition
+in \texttt{notifier}. Remaining risk: an attacker who blocks the home
+network or the Internet connection still prevents the delivery as long as
+the blocking lasts, texts beyond the 16th replace the oldest ones, and
+waiting texts are not stored persistently.
 
 \subsubsection*{R1 -- No persistent record (Repudiation)}
 \textbf{Threat.} Neither the patient nor the nursing staff can later prove
@@ -450,9 +446,10 @@ file or the account of the gateway is required.
 
 \textbf{Mitigation.} Partially mitigated: D2 is only accepted if it is a
 regular file owned by the gateway account without group or other
-permissions (\texttt{schedule\_load()}: \texttt{O\_NOFOLLOW},
-\texttt{fstat()}), the token is checked against the token alphabet, and
-neither token nor message is logged. If the token is disclosed, it must be
+permissions (\texttt{device\_config\_load()} and \texttt{schedule\_load()}:
+\texttt{O\_NOFOLLOW}, \texttt{fstat()}, owner and mode check), the token is
+checked against the token alphabet, and neither token nor message is
+logged. If the token is disclosed, it must be
 revoked via BotFather.
 
 \subsubsection*{T1 -- Modification or injection of BLE messages (Tampering)}
@@ -490,9 +487,11 @@ the ESP32 at every connection set-up (Requirement 1.4), which then
 evaluates the intake windows with it. (EoP card: Tampering 8)
 
 \textbf{Vulnerability.} The time synchronisation of the gateway
-(\texttt{time\_sync}) only checks whether the operating system considers
-the time synchronised, not whether it is plausible (e.g.\ compared to the
-last valid time in D3). The protection therefore depends entirely on the
+(\texttt{time\_sync}, \texttt{ntp\_clock}) only checks whether the kernel
+considers the clock synchronised (\texttt{STA\_UNSYNC} cleared, maximum
+error below a limit), not whether the time is plausible: it is not compared
+with the last valid time in D3, which is only used for the certificate
+check before the first synchronisation. The protection therefore depends entirely on the
 NTP client of the operating system.
 
 \textbf{Assessment.} L = 1, I = 3, risk = 3. In the design document, this
@@ -522,7 +521,12 @@ schedule, the tablet weight, the BLE address or the PSK. (EoP card: Tampering 6)
 or root is required. A changed target weight leads to wrong evaluations.
 
 \textbf{Mitigation.} Partially mitigated: file permissions 600 and owner
-are checked on loading (Requirement 4.6), the content is validated. There
+are checked on loading (Requirement 4.6), and the content is validated
+strictly (strict JSON, BLE address and PSK format, token alphabet, at most
+16 intakes, total weight of the day at most 100\,g, no intake window
+touching the hour 02:00--03:00 of the time change). An invalid schedule is
+not sent to the ESP32 and causes a warning; an invalid device part stops
+the gateway. There
 is no integrity protection against an attacker with the privileges of the
 gateway account.
 
@@ -611,10 +615,16 @@ bot token. (EoP card: Elevation of Privilege 6)
 
 \textbf{Mitigation.} Partially mitigated: all received data are decoded
 with fixed sizes and length checks, the code is checked against MISRA C and
-with Cppcheck. At the analysed commit, the gateway is not yet installed as a
-service, so the account it runs under is not defined. It should run under a
-dedicated service account that owns the configuration file and is a member
-of the group \texttt{bluetooth} (D-Bus access to BlueZ), not as root.
+with Cppcheck. The repository contains no systemd unit and does not
+define the account the gateway runs under; the README only requires that
+the configuration file is owned by the user that runs the gateway and
+recommends starting it after \texttt{time-sync.target}. In the end-to-end
+test on 2026-12-07, the gateway was started manually as root
+(\texttt{sudo}), so a memory error would at the moment give an attacker
+root privileges on the Raspberry Pi. For operation, the gateway should run
+under a dedicated service account that owns the configuration file and is a
+member of the group \texttt{bluetooth} (D-Bus access to BlueZ), not as
+root.
 
 \subsubsection*{S5 -- Forged Telegram server (Spoofing)}
 \textbf{Threat.} An attacker in the network redirects the HTTPS connection
@@ -648,7 +658,11 @@ handshake, AES-256-GCM and the sequence numbers. The highest remaining
 risks do not concern the confidentiality or integrity of the messages, but
 the availability of the connection (D1, D2) and of the Telegram messages
 (D3). In these cases, the ESP32 remains in a safe, indicated state or
-continues in autonomous mode. The unauthenticated time (T3), which the
+continues in autonomous mode, and the gateway queues reminders and
+warnings and repeats them until the Telegram API is reachable again, so
+that D3 is now partially mitigated. Of the threats with a risk above 3,
+only D1 (occupying the connection) and R1 (no persistent record) remain
+open, with the residual risk accepted. The unauthenticated time (T3), which the
 design document listed as a threat without countermeasure, turned out to
 be mitigated by the operating system: chrony on Ubuntu 26.04 uses NTS for
 all time sources.

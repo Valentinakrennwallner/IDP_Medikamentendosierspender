@@ -86,7 +86,7 @@ and LDAP via librtmp and libldap). The gateway uses libcurl in the OpenSSL
 flavour, so TLS to the Telegram API is handled by OpenSSL, not by GnuTLS.
 
 {\small
-\begin{longtable}{L{3.2cm}L{3.6cm}L{2.2cm}L{5.4cm}}
+\begin{longtable}{L{2.9cm}L{4.6cm}L{1.9cm}L{5.0cm}}
 \toprule
 \textbf{Package} & \textbf{Version} & \textbf{Source} & \textbf{Loaded libraries} \\
 \midrule
@@ -112,7 +112,7 @@ found and \espcveexcluded{} CVEs as excluded by Espressif
 (Table~\ref{tab:cve_esp32}). Both found CVEs concern NimBLE.
 
 {\footnotesize
-\begin{longtable}{L{6.4cm}L{5.6cm}L{0.9cm}L{1.6cm}}
+\begin{longtable}{L{6.2cm}L{5.4cm}L{1.3cm}L{1.6cm}}
 \toprule
 \textbf{CVE} & \textbf{Package} & \textbf{CVSS} & \textbf{Status} \\
 \midrule
@@ -136,7 +136,7 @@ listed in Appendix~\ref{app:kernel_cves}. Ubuntu has not yet released a fix
 for any of them.
 
 {\footnotesize
-\begin{longtable}{L{2.9cm}L{2.5cm}L{0.8cm}L{1.6cm}L{6.3cm}}
+\begin{longtable}{L{2.9cm}L{2.5cm}L{1.1cm}L{1.6cm}L{5.9cm}}
 \toprule
 \textbf{CVE} & \textbf{Package} & \textbf{CVSS} & \textbf{Ubuntu} & \textbf{Description (abbreviated)} \\
 \midrule
@@ -155,7 +155,29 @@ For each of the five items with the highest risk score, the following
 questions are answered: Can the CVE be ignored for this project, and why?
 If not, how would it have to be addressed?
 
-\paragraph{1. CVE-2026-45813 -- NimBLE 1.6.0, CVSS 8.8 (ESP32).}
+\paragraph{1. CVE-2026-120665 -- OpenSSL 3.5.5 (libssl3t64), CVSS 9.8, not fixed (Raspberry Pi).}
+A TLS client that uses Encrypted Client Hello (ECH) can be made to accept a
+certificate for a domain chosen by the attacker: if the server rejects ECH
+in a HelloRetryRequest and then signals acceptance, the client checks the
+certificate against the public name of the ECH configuration instead of the
+requested host name. An attacker who can forge DNS responses (the ECH
+configuration comes from unauthenticated DNS HTTPS records) can thus
+impersonate the server.
+\emph{Assessment: can be ignored; install the fix when available.} The
+vulnerability needs a client that enables ECH. The gateway connects to the
+Telegram API only through libcurl, and \texttt{telegram.c} does not set
+\texttt{CURLOPT\_ECH} (nor \texttt{CURLOPT\_DOH\_URL}, which libcurl needs
+to fetch an ECH configuration); the default of libcurl is ECH disabled. In
+addition, the libcurl package of Ubuntu (\texttt{8.18.0-1ubuntu2.8}, OpenSSL
+flavour) is built without ECH support: \texttt{curl -V} of the same package
+version (checked on amd64) does not list the feature ``ECH''. The secure channel to the ESP32
+does not use TLS. The certificate of the Telegram API is therefore checked
+against \texttt{api.telegram.org} as before (Threat S5). The package will be
+updated with \texttt{apt} as soon as Ubuntu releases a fix; if libcurl
+enabled ECH by default in a later version, the fix would be needed before
+that update.
+
+\paragraph{2. CVE-2026-45813 -- NimBLE 1.6.0, CVSS 8.8 (ESP32).}
 Out-of-bounds write when NimBLE parses the ``Add Source'' and ``Modify
 Source'' operations of the Broadcast Audio Scan Service (BASS); it can be
 triggered by a nearby device after pairing.
@@ -170,7 +192,7 @@ with the ESP32 without user interaction (Threat S1). If the firmware were
 moved to a chip with LE Audio, ESP-IDF would have to be updated to a
 version with NimBLE 1.10.0 or later.
 
-\paragraph{2. CVE-2026-99794 (CVSS 8.3) and CVE-2026-99793 (CVSS 8.1) -- kernel, L2CAP, not fixed (Raspberry Pi).}
+\paragraph{3. CVE-2026-99794 (CVSS 8.3) and CVE-2026-99793 (CVSS 8.1) -- kernel, L2CAP, not fixed (Raspberry Pi).}
 L2CAP accepts signalling responses in invalid states, respectively
 connection responses without an outstanding request, so that a channel can
 be considered connected before the Bluetooth security check (pairing,
@@ -184,7 +206,7 @@ L2CAP channel for ATT, which needs no connection request or response. An
 attacker therefore gains no more than the anonymous connection that is
 already assumed in Threat S1.
 
-\paragraph{3. CVE-2020-26560 -- BlueZ 5.85 and kernel, CVSS 8.1 (Raspberry Pi).}
+\paragraph{4. CVE-2020-26560 -- BlueZ 5.85 and kernel, CVSS 8.1 (Raspberry Pi).}
 A weakness in the provisioning procedure of the Bluetooth Mesh profile lets
 a nearby device impersonate the provisioning device by reflecting its
 authentication evidence.
@@ -192,16 +214,6 @@ authentication evidence.
 the gateway is a GATT client of a single, configured device. The Mesh
 daemon of BlueZ (\texttt{bluetooth-meshd}) is not used. Ubuntu does not fix
 the issue because it is a weakness of the Mesh specification; it is also listed for the kernel.
-
-\paragraph{4. CVE-2026-95691 -- OpenSSL 3.5.5 (libssl3t64), CVSS 8.1 (Raspberry Pi).}
-Use-after-free in the QUIC client of OpenSSL when a malicious QUIC server
-retransmits CRYPTO frames.
-\emph{Assessment: can be ignored.} The gateway does not use QUIC: the
-secure channel uses only the cryptographic functions of OpenSSL (ECDH,
-HKDF, AES-GCM), and libcurl connects to the Telegram API with TLS over TCP
-(HTTP/1.1 or HTTP/2). The libcurl package of Ubuntu is not linked against
-the HTTP/3 libraries (no ngtcp2/nghttp3 in Table~\ref{tab:sbom_pi}). The
-package will be updated with \texttt{apt} as soon as Ubuntu releases a fix.
 
 \paragraph{5. CVE-2023-44431 -- BlueZ 5.85, CVSS 8.0 (Raspberry Pi).}
 Stack-based buffer overflow in the AVRCP profile (remote control of audio
@@ -224,14 +236,30 @@ Bluetooth Classic can be switched off (\texttt{ControllerMode = le} in
   \item \textbf{CVE-2026-121876} (systemd, 7.9): concerns
         \texttt{systemd-gpt-auto-generator} in confidential-computing VMs,
         not the library \texttt{libsystemd} that is loaded via libdbus.
-  \item \textbf{CVE-2026-107493} (OpenSSL, 7.7): only applications that
-        pass an existing stack to \texttt{PEM\_X509\_INFO\_read\_bio\_ex()}
-        are affected; OpenSSL itself, including the loading of CA
-        certificates for TLS, passes \texttt{NULL}, and the gateway does not
-        call the function.
-  \item \textbf{CVE-2026-123780} and further OpenSSL CVEs with 7.5: concern
-        TLS/DTLS servers, QUIC, CMS/PKCS\#7, AES-GCM-SIV or DANE, which the
-        gateway does not use (it is only a TLS client).
+  \item \textbf{CVE-2026-120666} (OpenSSL, 6.5, not fixed): additional
+        authenticated data passed after the plaintext is not authenticated
+        with AES-SIV. The secure channel uses AES-256-GCM and passes the
+        header as AAD before the ciphertext; AES-SIV is not used. The
+        further OpenSSL CVEs (6.5 and below) concern QUIC, TLS servers or
+        functions the gateway does not call.
+  \item Kernel Bluetooth CVEs added since the previous scan (all ``not
+        fixed'', no CVSS score yet), e.g.\ \textbf{CVE-2026-143316}
+        (L2CAP: hold incoming data until the encryption key size is known),
+        \textbf{CVE-2026-143312} and \textbf{CVE-2026-143311} (SMP:
+        protection of link keys during LTK derivation),
+        \textbf{CVE-2026-142907} (L2CAP ecred): the same argument as for
+        item 3 applies. The gateway does not pair with the ESP32 (it only
+        calls \texttt{Connect} on the configured device), so no link key
+        or LTK is derived, and it does not rely on link-layer encryption;
+        enhanced credit-based channels, ISO/CIS, 6LoWPAN and the
+        \texttt{btusb}, \texttt{btmtk} and \texttt{hci\_qca} drivers are not
+        used (the Raspberry Pi 4 has a Broadcom BCM43455 controller attached via
+        UART).
+        The other new CVEs fix synchronisation and validation errors in
+        the host stack (e.g.\ resolving list, IRK, accept list, CIS
+        commands); they do not change this assessment, since a failure of
+        the Bluetooth link is handled like a radio loss (Threats D1 and D2)
+        and the data on the link stay protected by the secure channel.
   \item \textbf{CVE-2026-45812} (NimBLE, 6.5, ESP32): only occurs if a
         third-party controller bundles several advertising reports in one
         HCI event; the ESP32 does not scan for advertisements. The observer

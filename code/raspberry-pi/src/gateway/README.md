@@ -72,3 +72,10 @@ smoke-tested on the host with stubbed BlueZ and Telegram.
   time (STARTUP) waits for a valid time (start step 6, Requirements 1.2 and
   1.4). The result is the same: the ESP32 receives no schedule or time
   while the time is invalid.
+- Raspberry Pi flowchart (Chapter 3): the schedule is loaded from the
+  configuration file before a valid time exists (start step 5 follows step
+  4 without waiting for the first synchronisation), so the warning "invalid
+  configuration" can be queued before the first NTP synchronisation. Its
+  certificate check then uses the last valid time (Requirement 4.10).
+  Loading the file does not need the time; reminders and the transmission
+  of the schedule still wait for a valid time (Requirements 1.2 and 1.4).

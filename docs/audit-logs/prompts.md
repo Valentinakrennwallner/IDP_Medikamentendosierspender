@@ -102,3 +102,4 @@ The LLM prompts below were used with auto-selected Github Copilot standard model
 - Follow-up to the security document update: reword the later-commits sentence, note the ECH check on amd64 and the BCM43455 controller, describe in E2 that the gateway ran as root in the end-to-end test (Claude, Claude Opus 5.5)
 - Rename node P4 in the data flow diagram of the security document to match the element table (Claude, Claude Opus 5.5)
 - Reword the later-commits sentence in the security document (weight component build dependency, bench utility utils/esp32-weight/), rebuild the PDF (Claude, Claude Opus 5.5)
+- Document the remaining function-name differences, the config file permission rule, the unused schedule_check_due() and the schedule load before valid time; update the traceability matrix (Claude, Claude Opus 5.5)

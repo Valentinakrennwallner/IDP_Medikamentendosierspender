@@ -13,6 +13,8 @@ for system behavior and safety/security requirements.
 - `code/protocol/` is reserved for the shared, documented BLE message format
   and cross-device test vectors.
 - `docs/` contains the design specification.
+- [`utils/esp32-weight/`](utils/esp32-weight/README.md) contains a standalone
+  bench-only ESP32 application that prints HX711 weight readings to stdout.
 
 See [Code style](docs/code-style.md) for C formatting, safety, and security
 conventions.

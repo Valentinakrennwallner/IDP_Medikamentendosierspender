@@ -86,11 +86,37 @@ static int test_filling_check(void)
         (!dosing_filling_is_correct(&table, 400 + DOSING_TOLERANCE_MILLIGRAMS)) ||
         (!dosing_filling_is_correct(&table, 400 - DOSING_TOLERANCE_MILLIGRAMS)) ||
         dosing_filling_is_correct(&table, 400 + DOSING_TOLERANCE_MILLIGRAMS + 1) ||
+        dosing_filling_is_correct(&table, 400 - DOSING_TOLERANCE_MILLIGRAMS - 1) ||
         dosing_filling_is_correct(&table, 300) || dosing_filling_is_correct(&table, 0))
     {
         return 1;
     }
     return 0;
+}
+
+/*
+ * Requirement 2.12: the comparison with W_after uses the closed interval of
+ * +-DOSING_TOLERANCE_MILLIGRAMS in both directions (gap row after the first
+ * window, W_after = 300 mg): +-50 mg corresponds, +-51 mg does not.
+ */
+static int test_tolerance_boundaries_outside_window(void)
+{
+    dosing_table_t table;
+    int failures = 0;
+
+    if (create_table6(&table) != 0)
+    {
+        return 1;
+    }
+    failures += expect_result(&table, HOURS(9), 300 + DOSING_TOLERANCE_MILLIGRAMS,
+                              DOSING_RESULT_TAKEN);
+    failures += expect_result(&table, HOURS(9), 300 - DOSING_TOLERANCE_MILLIGRAMS,
+                              DOSING_RESULT_TAKEN);
+    failures += expect_result(&table, HOURS(9), 300 + DOSING_TOLERANCE_MILLIGRAMS + 1,
+                              DOSING_RESULT_MISSED);
+    failures += expect_result(&table, HOURS(9), 300 - DOSING_TOLERANCE_MILLIGRAMS - 1,
+                              DOSING_RESULT_UNSCHEDULED_REMOVAL);
+    return (failures != 0) ? 1 : 0;
 }
 
 /* Requirements 1.8 and 2.13: results inside an intake window. */
@@ -398,6 +424,7 @@ int main(void)
     } tests[] = {
         {"table_matches_table6", test_table_matches_table6},
         {"filling_check", test_filling_check},
+        {"tolerance_boundaries_outside_window", test_tolerance_boundaries_outside_window},
         {"inside_intake_window", test_inside_intake_window},
         {"outside_intake_window", test_outside_intake_window},
         {"missed_without_initial_row", test_missed_without_initial_row},

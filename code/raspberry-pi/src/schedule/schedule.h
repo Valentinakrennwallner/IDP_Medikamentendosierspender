@@ -31,6 +31,14 @@
 /* Every intake window lasts 1 h; windows must not overlap or pass midnight. */
 #define SCHEDULE_INTAKE_WINDOW_SECONDS 3600U
 #define SCHEDULE_SECONDS_PER_DAY 86400U
+/*
+ * Local hour of the summer/winter time switch in Austria, [02:00, 03:00).
+ * On the summer-time day it does not exist, on the winter-time day it is
+ * passed twice, so no intake window may overlap it: an intake time t is
+ * rejected if 01:00 < t < 03:00.
+ */
+#define SCHEDULE_TIME_SWITCH_START_SECONDS 7200U
+#define SCHEDULE_TIME_SWITCH_END_SECONDS 10800U
 /* Largest accepted configuration file. */
 #define SCHEDULE_MAX_FILE_SIZE 65536U
 

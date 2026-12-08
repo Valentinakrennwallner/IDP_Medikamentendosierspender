@@ -239,7 +239,10 @@ static int write_file(const char *path, const char *text, mode_t mode)
     return 0;
 }
 
-/* Requirement 4.6: mode 600 is accepted; group/other access and links fail. */
+/*
+ * Requirement 4.6: mode 600 is accepted; group/other access, links, empty
+ * files, invalid JSON and (as root only) another owner fail.
+ */
 static int test_load_file_checks(void)
 {
     char directory[] = "/tmp/device_config_testXXXXXX";
@@ -268,6 +271,24 @@ static int test_load_file_checks(void)
 
     CHECK(write_file(file_path, "", 0600) == 0);
     CHECK(device_config_load(file_path, &config) == DEVICE_CONFIG_FILE_ERROR);
+
+    /* Invalid JSON in a file with the right mode. */
+    CHECK(write_file(file_path, "{\"ble_address\": ", 0600) == 0);
+    CHECK(device_config_load(file_path, &config) == DEVICE_CONFIG_PARSE_ERROR);
+    CHECK(is_cleared(&config) != 0);
+
+    /*
+     * Another owner can only be set up by root (e.g. in the CI container);
+     * the check is skipped where chown() is not permitted.
+     */
+    if (geteuid() == 0U)
+    {
+        CHECK(write_file(file_path, text, 0600) == 0);
+        if (chown(file_path, (uid_t)65534, (gid_t)65534) == 0)
+        {
+            CHECK(device_config_load(file_path, &config) == DEVICE_CONFIG_PERMISSIONS);
+        }
+    }
 
     CHECK(unlink(link_path) == 0);
     CHECK(unlink(file_path) == 0);

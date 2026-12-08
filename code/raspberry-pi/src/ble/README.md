@@ -20,6 +20,13 @@ address is present, waits for service resolution, locates the shared service
 and characteristic UUIDs, enables notifications, then performs the client
 ECDHE/PSK handshake before accepting application sends.
 
+Strings (D-Bus object paths, the device address, the adapter path) are
+copied with `bounded_text_copy()` from `src/text`, which gives exactly the
+result of the former `snprintf(..., "%s", ...)` (truncated to the buffer
+and always terminated), so `bluez_central.c` no longer needs `<stdio.h>`
+(MISRA C:2012 Rule 21.6). Every call site already checked the length
+before copying, so nothing is truncated in practice.
+
 The worker owns its system-D-Bus connection and uses BlueZ ObjectManager,
 Adapter1, Device1, GattCharacteristic1, and Properties signals. It retries
 failed connections every five seconds until stopped. The CMake build therefore

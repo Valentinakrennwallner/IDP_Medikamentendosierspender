@@ -45,18 +45,20 @@ add_executable(medication_dispenser_gateway
     src/config/device_config.c
     src/gateway/gateway_events.c
     src/gateway/reminder_tracker.c
+    src/text/bounded_text.c
     ../esp32/components/wall_clock/wall_clock.c
     ../esp32/components/dosing/dosing.c
     ../protocol/src/startup_message.c
     ../protocol/src/report_message.c
 )
-# main.c, device_config.c, ntp_clock.c, time_service.c and notifier.c need
-# POSIX declarations (sigaction(), nanosleep(), open() flags, fstat(),
-# geteuid(), clock_gettime(), pthread_condattr_setclock()) and get them from
-# here instead of a reserved-macro #define in the source (MISRA C:2012
-# Rule 21.1).
+# main.c, device_config.c, time_sync.c, ntp_clock.c, time_service.c and
+# notifier.c need POSIX declarations (sigaction(), nanosleep(), open() flags,
+# fstat(), geteuid(), clock_gettime(), pthread_condattr_setclock()) and get
+# them from here instead of a reserved-macro #define in the source (MISRA
+# C:2012 Rule 21.1).
 set_source_files_properties(src/main.c
     src/config/device_config.c
+    src/time_sync/time_sync.c
     src/time_sync/ntp_clock.c
     src/time_sync/time_service.c
     src/notifications/notifier.c
@@ -628,16 +630,79 @@ if(BUILD_TESTING)
         )
         add_test(NAME secure_channel_interop_tests
             COMMAND secure_channel_interop_test)
+
+        # Loopback integration test (task 28): gateway modules and ESP32
+        # logic over an in-memory link with both real secure-channel
+        # backends (the renames above apply to this target as well). Only
+        # BlueZ, NimBLE and the radio are replaced by test code.
+        add_executable(loopback_test
+            test/loopback_test.c
+            src/schedule/schedule.c
+            src/ble/startup_transfer.c
+            src/ble/heartbeat_monitor.c
+            src/ble/message_dispatch.c
+            src/alerts/alerts.c
+            src/secure_channel/secure_channel.c
+            src/time_sync/time_sync.c
+            ../protocol/src/startup_message.c
+            ../protocol/src/report_message.c
+            ../esp32/components/ble/secure_channel_mbedtls.c
+            ../esp32/components/ble/startup_receiver.c
+            ../esp32/components/ble/heartbeat_client.c
+            ../esp32/components/startup_session/startup_session.c
+            ../esp32/components/link_supervisor/link_supervisor.c
+            ../esp32/components/report_buffer/report_buffer.c
+            ../esp32/components/dose_monitor/dose_monitor.c
+            ../esp32/components/day_end/day_end.c
+            ../esp32/components/dosing/dosing.c
+            ../esp32/components/wall_clock/wall_clock.c
+        )
+        target_include_directories(loopback_test PRIVATE
+            ../protocol/include
+            ../esp32/test/mocks
+            ../esp32/components/ble
+            ../esp32/components/dosing
+            ../esp32/components/day_end
+            ../esp32/components/wall_clock
+            ../esp32/components/dose_monitor
+            ../esp32/components/startup_session
+            ../esp32/components/link_supervisor
+            ../esp32/components/report_buffer
+        )
+        target_compile_options(loopback_test PRIVATE
+            -Wall
+            -Wextra
+            -Wpedantic
+        )
+        target_link_libraries(loopback_test PRIVATE
+            OpenSSL::Crypto
+            MbedTLS::mbedcrypto
+            PkgConfig::JSONC
+            m
+        )
+        add_test(NAME loopback_tests COMMAND loopback_test)
     else()
         message(WARNING
             "mbedTLS 3.6 (libmbedtls-dev) not found: "
-            "secure_channel_interop_tests is not built.")
+            "secure_channel_interop_tests and loopback_tests are not built.")
     endif()
+
+    add_executable(bounded_text_test
+        test/bounded_text_test.c
+        src/text/bounded_text.c
+    )
+    target_compile_options(bounded_text_test PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+    add_test(NAME bounded_text_tests COMMAND bounded_text_test)
 
     add_executable(telegram_test
         test/telegram_test.c
         src/notifications/telegram.c
         src/time_sync/time_sync.c
+        src/text/bounded_text.c
     )
     target_compile_options(telegram_test PRIVATE
         -Wall
@@ -666,5 +731,17 @@ if(BUILD_TESTING)
         NAME misra_deviation_list
         COMMAND "${CMAKE_COMMAND}"
             -P "${CMAKE_SOURCE_DIR}/../tests/misra/check_deviations.cmake"
+    )
+
+    # "cmake --build <build> --target host_checks": strict build (-Werror) in
+    # <build>/host-checks, ESP32 (mbedTLS) <-> Raspberry Pi (OpenSSL) interop
+    # check, loopback test, all host tests and the MISRA screening; the same
+    # script runs in the "Host tests and checks" CI workflow.
+    add_custom_target(host_checks
+        COMMAND bash "${CMAKE_SOURCE_DIR}/../tests/run_host_checks.sh"
+            "${CMAKE_BINARY_DIR}/host-checks"
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+        USES_TERMINAL
+        VERBATIM
     )
 endif()

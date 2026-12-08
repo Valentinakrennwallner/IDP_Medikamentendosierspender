@@ -36,6 +36,8 @@ what `main()` does. Modules:
 - `secure_channel`: the gateway half of the authenticated BLE protocol.
 - `notifications`: Telegram reminders and fault alerts over verified HTTPS;
   requires libcurl with its OpenSSL backend and OpenSSL development headers.
+- `text`: bounded string copy and concatenation without `<stdio.h>`, used
+  by `ble` and `notifications`.
 - `logging`: status-only terminal logs with UTC timestamp, level and module,
   printed by a low-priority thread that never blocks callers; a health data
   filter rejects messages with digits or `%`. The API is not variadic
@@ -43,3 +45,20 @@ what `main()` does. Modules:
 
 The sample configuration is illustrative only. Validate its schema and
 permissions at startup before using it.
+
+### Non-ASCII characters in the configuration file
+
+The configuration file is parsed in strict JSON mode (json-c), which
+rejects unescaped non-ASCII bytes. Write every character outside ASCII,
+for example the umlauts in a medication name, as a `\uXXXX` escape. A raw
+umlaut makes the device part of the file invalid (`device_config_load()`
+reads the same file first), so the gateway does not start, and without a
+loaded bot token it cannot send a Telegram warning:
+
+```json
+{ "id": "vitamin-d", "name": "Vitamin D Pr\u00e4parat", "tablet_weight_g": 0.25 }
+```
+
+Common escapes: `\u00e4` ä, `\u00f6` ö, `\u00fc` ü, `\u00c4` Ä,
+`\u00d6` Ö, `\u00dc` Ü, `\u00df` ß. The Telegram reminder shows the
+decoded name ("Vitamin D Präparat"). See also `config/README.md`.

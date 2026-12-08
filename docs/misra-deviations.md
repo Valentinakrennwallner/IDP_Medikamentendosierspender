@@ -262,6 +262,54 @@ hide a signal another module relies on.
 
 **Approved by:** _pending: group approval (names, date)_
 
+## Required deviation: Rule 21.3 - `calloc` and `free` in `bluez_central.c`
+
+**Category:** Required
+
+**Rationale:** `ble_central_t` is an opaque type: `bluez_central.h` only
+declares `struct ble_central`, so that the D-Bus connection, the worker
+thread, the queue and the PSK copy stay private to the BLE module (Design
+Document, Chapter 2, Section 2.2 and Chapter 6, Section 6.2, Requirements
+4.7 and 4.8). The caller cannot allocate an object of an incomplete type,
+so `ble_central_create()` allocates it once with `calloc()` and
+`ble_central_destroy()` releases it with `free()`. libdbus, which the module
+must use to talk to BlueZ, allocates heap memory internally anyway (see
+"Rule 21.3 and third-party libraries" below), so the gateway process cannot
+be free of dynamic memory.
+
+**Scope:** Raspberry Pi only, in this file:
+
+| File | Use |
+|---|---|
+| `code/raspberry-pi/src/ble/bluez_central.c` | one `calloc()` in `ble_central_create()`, `free()` on its two error paths and in `ble_central_destroy()` (4 findings, 2026-12-08) |
+
+The ESP32 code, the shared `code/protocol` code and all other gateway
+modules are not covered; they use no `malloc`, `calloc`, `realloc` or
+`free`.
+
+**Risk assessment:** The rule exists because dynamic memory can fail at run
+time, fragment the heap, leak, or be used after release. Here there is one
+allocation of a fixed size per program run: `main.c` calls
+`ble_central_create()` once at start-up and `ble_central_destroy()` once at
+shutdown. No allocation happens during operation, so there is no
+fragmentation or growth over time.
+
+**Mitigation:**
+
+- The `calloc()` result is checked; on failure the gateway does not start
+  (`main.c` treats `NULL` as a start-up error).
+- Every error path after the allocation releases the object exactly once;
+  `ble_central_destroy()` stops the worker thread first, erases the PSK
+  with `OPENSSL_cleanse()` and destroys the mutex and condition variable
+  before `free()`, so no thread can use the object afterwards.
+- The screening keeps reporting every 21.3 finding; a finding in a file or
+  function not listed above is a violation.
+- Alternative if the group rejects this deviation: a single static
+  `struct ble_central` inside `bluez_central.c` (one central per process,
+  like the static session pool of the secure channels).
+
+**Approved by:** _pending: group approval (names, date)_
+
 ## Open screening findings (2026-11-19)
 
 Run with cppcheck 2.14, the project include paths, and the four deviated
@@ -293,15 +341,15 @@ headers are given to cppcheck.
 | 10.7 | 1 | Fix. | `secure_channel.c:76` |
 | 10.8 | 2 | Fix: add the two `int` lengths before the cast. | `secure_channel.c:672`, `:763` |
 | 11.8 | 2 | Fix: copy to a local buffer instead of casting away `const` for the OpenSSL calls. | `secure_channel.c:158`, `:757` |
-| 15.7 | 7 | Fix: add a final `else`. | `ble_secure_transport.c:502`, `:515`; `heartbeat_client.c:179`; `secure_channel_mbedtls.c:411`; `bluez_central.c:178`; `telegram.c:87`; `secure_channel.c:571` |
+| 15.7 | 7 | Fix: add a final `else`. Fixed in `telegram.c` (2026-12-08, task 3). | `ble_secure_transport.c:502`, `:515`; `heartbeat_client.c:179`; `secure_channel_mbedtls.c:411`; `bluez_central.c:178`; `telegram.c:87`; `secure_channel.c:571` |
 | 17.7 | 1 | Fix: `main()` ignores the result of `puts()`. Fixed (2026-11-20): `main()` prints the start-up message through the logging module. | `main.c:6` |
 | 21.14 | 4 | Fix: `memcmp()` compares the 4-byte `"MDP1"` magic; use a byte array. | `secure_channel_mbedtls.c:399`, `:510`; `secure_channel.c:337`, `:724` |
 | 8.4 | 1 | Fix: `app_main()` has no prior declaration. | `app_main.c:7` |
-| 21.3 | 7 | Fix: `malloc`/`calloc`/`free` in `bluez_central.c` and `telegram.c`. Fixed in both secure channels (2026-11-20): session state is a static pool, see below. | `bluez_central.c:1404`, `:1410`, `:1496`; `telegram.c:248`, `:251` |
-| 21.6 | 4 | Fix, or deviate for `time_sync.c`, which persists the last valid time with file I/O. Fixed in `main.c` (2026-11-20); the logging module writes with `write()` and formats numbers itself, without `<stdio.h>`. | `bluez_central.c:10`, `telegram.c:9`, `time_sync.c:5` |
+| 21.3 | 7 | Fixed in both secure channels (2026-11-20): session state is a static pool, see below. Fixed in `telegram.c` (2026-12-08, task 3): fixed request buffers. `bluez_central.c` (4 findings 2026-12-08): covered by the Required deviation record "Rule 21.3 - `calloc` and `free` in `bluez_central.c`" above (approval pending). | `bluez_central.c:1399`, `:1406`, `:1412`, `:1498` |
+| 21.6 | 4 | **Fixed** (2026-12-08, task 3), no deviation. `main.c` (2026-11-20); `time_sync.c` reads and writes the last valid time with `open()`/`read()`/`write()` and formats/parses the number itself; `bluez_central.c` and `telegram.c` use `bounded_text_copy()`/`bounded_text_append()` (`src/text`) instead of `snprintf()`. The logging module writes with `write()` and formats numbers itself. No production file of the gateway includes `<stdio.h>` any more; the screening reports 0 findings for 21.6. Remaining uses are in test code only. | was `bluez_central.c:10`, `telegram.c:9`, `time_sync.c:5` |
 | 21.10 | 7 | Covered by the record "Required deviation: Rule 21.10" above (2026-11-20, approval pending). Findings stay visible in the screening. Count updated 2026-12-05. | `bluez_central.c:14`, `telegram.c:12`, `logging.c:27`, `ntp_clock.c:11`, `time_service.c:12`, `notifier.c:11`, `main.c:21` (task 27) |
 | 21.1 | 1 | Fix: pass `_POSIX_C_SOURCE` as a compile definition in CMake instead of `#define`. | `bluez_central.c:1` |
-| 22.10 | 4 | Probably a false positive: `errno` is tested right after `strtoimax()`, `write()` and `read()`, which set it (POSIX `read()` and `write()` set `errno` when they return -1, and `errno` is only read in that case). Needs review. Count updated 2026-12-05. | `time_sync.c:184`, `schedule.c:428`, `logging.c:101`, `device_config.c:378` (`device_config_read_all()`, task 27) |
+| 22.10 | 5 | Probably a false positive: `errno` is tested right after `write()` and `read()`, which set it (POSIX `read()` and `write()` set `errno` when they return -1, and `errno` is only read in that case). Needs review. Count updated 2026-12-08: `strtoimax()` in `time_sync.c` was removed (task 3), its new `read()` and `write()` loops use the same pattern. | `time_sync.c:269`, `:300` (task 3), `schedule.c:444`, `logging.c:101`, `device_config.c:378` (`device_config_read_all()`, task 27) |
 | 21.5 | 2 | Covered by the record "Required deviation: Rule 21.5" above (2026-11-20, approval pending). Findings stay visible in the screening. Count checked 2026-12-05. | `logging.c:25`, `main.c:15` (task 27) |
 | 7.4 | 5 | Probably a false positive: `char x[] = "..."` copies the literal into an array. Needs review. | `secure_channel.c:118`, `:119`, `:152`, `:191`, `:263` |
 | 7.2 | 1 | Artefact: `UINT64_C()` adds the suffix once `<stdint.h>` is visible. | `startup_message.c:16` |

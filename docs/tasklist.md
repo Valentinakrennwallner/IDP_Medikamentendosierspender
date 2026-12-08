@@ -30,9 +30,9 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 
 | # | Task | Area | Status |
 |---|------|------|--------|
-| 1 | Configurable tolerance | ESP32 | partial |
+| 1 | Configurable tolerance | ESP32 | done |
 | 2 | MISRA: dynamic allocation | both | done |
-| 3 | MISRA: stdio | Pi | open |
+| 3 | MISRA: stdio | Pi | done |
 | 4 | Pi logging module | Pi | done |
 | 5 | ESP32 logging wrapper | ESP32 | done (Valentina) - hardware-tested; flush before deep sleep/restart not yet checked on the board |
 | 6 | Result and fault payloads | protocol | done |
@@ -41,36 +41,36 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 | 9 | Serial calibration | ESP32 | done (Valentina) |
 | 10 | Measurement with retries | ESP32 | done (Johannes) |
 | 11 | Sensor-fault state | ESP32 | done (Johannes) |
-| 12 | Filling check | ESP32 | done (ESP32, hardware-tested); end-to-end test with Pi pending (task 27) |
+| 12 | Filling check | ESP32 | done (ESP32, hardware-tested); end-to-end test with Pi passed 2026-12-07 (task 27) |
 | 13 | Expected-weight table | ESP32 | done (ESP32, hardware-tested) |
-| 14 | Dose evaluation | ESP32 | done (ESP32, hardware-tested); end-to-end test with Pi pending (task 27); open decision: tablet weight for blue |
+| 14 | Dose evaluation | ESP32 | done (ESP32, hardware-tested); end-to-end test with Pi 2026-12-07 (task 27): chain passed, result "wrong amount" due to the tolerance (known limitation, see task 1); open decision: tablet weight for blue |
 | 15 | Result reporting and buffering | ESP32 | done (Valentina) |
-| 16 | Day end and deep sleep | ESP32 | done (Valentina, ESP32, hardware-tested); end-to-end test with Pi pending (task 27) |
+| 16 | Day end and deep sleep | ESP32 | done (Valentina, ESP32, hardware-tested); day end with Pi not yet tested on the hardware (see docs/hardware-test-plan.md) |
 | 17 | PSK commissioning | ESP32 | done (Valentina) |
-| 18 | Start-up connection | ESP32 | done (Valentina) - hardware-tested without Pi, end-to-end test pending (task 27) |
-| 19 | Heartbeat and reconnect task | ESP32 | done (Valentina, ESP32, host-tested); end-to-end test with Pi pending (task 27) |
+| 18 | Start-up connection | ESP32 | done (Valentina) - hardware-tested without Pi; end-to-end test with Pi passed 2026-12-07 (task 27) |
+| 19 | Heartbeat and reconnect task | ESP32 | done (Valentina, ESP32, host-tested); end-to-end test with Pi passed 2026-12-07 (task 27) |
 | 20 | ESP32 clock | ESP32 | done (Valentina) |
 | 21 | FreeRTOS tasks and app_main | ESP32 | done (Valentina) |
-| 22 | Config loader | Pi | partial |
-| 23 | Schedule build | Pi | partial |
-| 24 | Reminders | Pi | partial |
+| 22 | Config loader | Pi | done |
+| 23 | Schedule build | Pi | done |
+| 24 | Reminders | Pi | done |
 | 25 | NTP integration | Pi | done (Johannes, with task 27 step 2) |
 | 26 | Alert mapping | Pi | done (Johannes) - host-tested; wired into main in task 27 |
 | 27 | Gateway main | Pi | done (Johannes) - end-to-end test on the hardware passed 2026-12-07 |
-| 28 | Loopback integration test | verification | open |
-| 29 | Interop CI script | verification | partial |
-| 30 | Traceability matrix | verification | open |
-| 31 | Hardware test plan | verification | open |
-| 32 | Crypto review package | verification | open |
+| 28 | Loopback integration test | verification | done |
+| 29 | Interop CI script | verification | done |
+| 30 | Traceability matrix | verification | done |
+| 31 | Hardware test plan | verification | done |
+| 32 | Crypto review package | verification | done |
 
-Summary: 22 done, 5 partial, 0 in progress, 5 open.
+Summary: 32 done, 0 partial, 0 in progress, 0 open.
 
 Suggested order: finish the dosing logic (1, 12–14), then the ESP32 sensor
 path (8–11), then wire both applications (20, 21 and 22–27), then verification.
 
 ## Tasks
 
-### 1. Configurable tolerance — partial
+### 1. Configurable tolerance — done
 Prompt (original, unchanged):
 
 ```text
@@ -89,6 +89,13 @@ Define a tolerance percentage as a configurable option for filling-check and dos
 - Still open: compare with the target value W_after (current implementation, as
   in the Design Document) or with the change since the last stable measurement
   (separate decision).
+- Done (2026-12-08): checked that the filling check, the comparison with
+  W_after/W_before and the day-end check all use `DOSING_TOLERANCE_MILLIGRAMS`;
+  host tests completed (filling check -51 mg rejected, +-50 mg taken and
+  +-51 mg not outside an intake window, `dosing_tests`); finding (a) of the
+  task 27 end-to-end test (tolerance tight for the prototype mechanics) added
+  as a known limitation to `code/esp32/components/dosing/README.md`. The
+  comparison basis stays a separate open decision (see "Open decisions").
 
 ### 2. MISRA: dynamic allocation — done
 Prompt (original, unchanged):
@@ -100,7 +107,7 @@ MISRA: dynamic allocation. "Replace calloc/free in both secure_channel backends 
 - Done: static session pool in both backends, see `docs/misra-deviations.md`.
 - Follow-up: `malloc`/`calloc` remain in `bluez_central.c` and `telegram.c` (Rule 21.3, listed as open finding).
 
-### 3. MISRA: stdio — open
+### 3. MISRA: stdio — done
 Prompt (original, unchanged):
 
 ```text
@@ -108,6 +115,26 @@ MISRA: stdio. "Remove stdio use from production sources outside the logging modu
 ```
 
 - Note: `<stdio.h>` is still used in `telegram.c`, `time_sync.c` and `bluez_central.c`.
+- Done (2026-12-08, decision: fix, no deviation): no production source of the
+  gateway outside the logging module includes `<stdio.h>` any more.
+  - `time_sync.c`: last valid time with `open()`/`read()`/`write()`/`close()`,
+    number formatted and parsed in the module; file format unchanged (decimal
+    number and newline). Stricter than before: leading spaces and `+` are no
+    longer accepted (never written by the gateway). A new file gets mode 600.
+  - new module `code/raspberry-pi/src/text` (`bounded_text_copy()` with the
+    exact result of `snprintf("%s")`, `bounded_text_append()`), used in
+    `bluez_central.c` (four copies, behaviour unchanged) and `telegram.c`.
+  - `telegram.c`: URL and POST body built with `telegram_build_url()` and
+    `telegram_build_post_fields()` (error on truncation as before), fixed
+    buffers instead of `malloc()`/`free()` (Rule 21.3), wiped after the
+    request; final `else` added (Rule 15.7).
+  - Host tests: `bounded_text_tests` (new, compared with `snprintf()`),
+    `telegram_tests` (builders), `time_sync_tests` (file format).
+  - Screening: required findings 58 -> 38 (21.6: 16 -> 0, 21.3: 8 -> 4,
+    15.7: 3 -> 2; 22.10 stays a probable false positive, now at the
+    `read()`/`write()` loops of `time_sync.c`). `docs/misra-deviations.md`
+    updated. Still open: `malloc`/`calloc`/`free` in `bluez_central.c`
+    (Rule 21.3, task 2 follow-up).
 
 ### 4. Pi logging module — done
 Prompt (original, unchanged):
@@ -194,7 +221,7 @@ Sensor-fault state. "Add a small state machine for sensor-fault handling (2.6, 2
 - Follow-up: the LED call (`LED_STATUS_FAULT_FLASH`), the FAULT report to the Raspberry Pi and the measurement task are wired in task 21; the FAULT report also needs task 15.
 - Issue "sensor fault on every coin removal" resolved, see task 10 (fix and hardware test 2026-11-29).
 
-### 12. Filling check — done (ESP32, hardware-tested); end-to-end test with Pi pending (task 27)
+### 12. Filling check — done (ESP32, hardware-tested); end-to-end test with Pi passed 2026-12-07 (task 27)
 Prompt (original, unchanged):
 
 ```text
@@ -238,7 +265,7 @@ Expected-weight table. "Add table_create() (2.11): from the received schedule bu
   midnight, at most 100 g in total) are documented in
   `code/esp32/components/dosing/README.md`.
 
-### 14. Dose evaluation — done (ESP32, hardware-tested); end-to-end test with Pi pending (task 27); open decision: tablet weight for blue
+### 14. Dose evaluation — done (ESP32, hardware-tested); end-to-end test with Pi 2026-12-07 (task 27): chain passed, result "wrong amount" due to the tolerance (known limitation, see task 1); open decision: tablet weight for blue
 Prompt (original, unchanged):
 
 ```text
@@ -272,7 +299,7 @@ Result reporting and buffering. "Add a fixed-size ring buffer of results (3.2). 
 - Known limitation: the Raspberry Pi does not acknowledge reports, so a report lost on the air when the connection breaks is not resent (see the component README).
 - Follow-up: the BLE transport provides the send function and calls `report_buffer_service_flush()` after every (re)connect (tasks 18, 19); the dose evaluation queues the RESULT reports (task 21).
 
-### 16. Day end and deep sleep — done (Valentina, ESP32, hardware-tested); end-to-end test with Pi pending (task 27)
+### 16. Day end and deep sleep — done (Valentina, ESP32, hardware-tested); day end with Pi not yet tested on the hardware (see docs/hardware-test-plan.md)
 Prompt (original, unchanged):
 
 ```text
@@ -295,7 +322,7 @@ ESP32 connectivity and application - PSK commissioning. Add serial-based commiss
 - Hardware test passed (2026-11-23): key entered twice (only `*` visible), saved and verified, `persistence_psk_load()` returned `PERSISTENCE_OK`; after a restart the `REPLACE` prompt appeared, different entries were detected, cancelling with `q` saved nothing and the old key stayed loadable. Calibration dialog after the `serial_line` refactoring: factor 17643 counts per gram, control measurement 8.495 g; cancelling with `q` saved nothing.
 - Follow-up: load the key at start-up, start BLE only on `PERSISTENCE_OK` and run `psk_commission()` otherwise (tasks 18, 21).
 
-### 18. Start-up connection — done (Valentina) - hardware-tested without Pi, end-to-end test pending (task 27)
+### 18. Start-up connection — done (Valentina) - hardware-tested without Pi; end-to-end test with Pi passed 2026-12-07 (task 27)
 Prompt (original, unchanged):
 
 ```text
@@ -312,7 +339,7 @@ ESP32 Implement start-up connection (3.1, 3.3): three attempts 5 s apart, then n
 - Pending end-to-end test with the Raspberry Pi (task 27 or a Pi test program): 10 s STARTUP timeout, valid and invalid STARTUP, FAULT "no time" received by the Pi, clock set from the STARTUP.
 - Decisions for steps B/C: "attempt" = 5 s advertising window, after 3 windows without a valid STARTUP flashing red; "connected" = valid STARTUP received; invalid or missing STARTUP (10 s after the handshake): FAULT "no time", then disconnect; table limits checked with `dosing_table_create()` on reception (table not registered); on reconnect only the time is used; schedule copy with `app_ble_get_startup_schedule()`; flag "no schedule" respected by the weight task's LED.
 
-### 19. Heartbeat and reconnect task — done (Valentina, ESP32, host-tested); end-to-end test with Pi pending (task 27)
+### 19. Heartbeat and reconnect task — done (Valentina, ESP32, host-tested); end-to-end test with Pi passed 2026-12-07 (task 27)
 Prompt (original, unchanged):
 
 ```text
@@ -349,7 +376,7 @@ ESP32 Create the FreeRTOS tasks and priorities from Design Document Table 2.3 (w
 - Issue found in this test: every coin removal caused a 10 s sensor fault (flashing red, FAULT report). Resolved by the fix under task 10 (hardware-tested 2026-11-29).
 - Not part of this task: logging thread (Table 2, low; done in task 5), heartbeat (task 19).
 
-### 22. Config loader — partial
+### 22. Config loader — done
 Prompt (original, unchanged):
 
 ```text
@@ -358,8 +385,31 @@ Raspberry Pi Config loader. Add schedule_load() (1.9, 1.10, 4.6, 4.7): strict JS
 
 - Note: `schedule_load()` and `schedule_parse()` exist. Check the file-mode-600 check and the alert.
 - Follow-up from task 20: reject intake windows between 02:00 and 03:00 local time. On the summer-time switch day this hour does not exist on the ESP32 clock, and on the winter-time switch day it is passed twice.
+- Done (2026-12-08):
+  - Mode-600 check verified in `schedule_load()` and `device_config_load()`
+    (regular file, no symbolic link, owner = effective user, no group/other
+    bits). An invalid schedule queues "invalid configuration"
+    (`main_load_schedule()`, text tested in `gateway_events_tests`); a
+    missing or unreadable file already stops the gateway in
+    `device_config_load()` without a warning (no bot token, documented
+    deviation of Requirement 1.10 in `src/gateway/README.md`). Host tests
+    added: invalid JSON, empty file, invalid content, directory and (only as
+    root) another owner for `schedule_load()`; invalid JSON and (as root)
+    another owner for `device_config_load()`.
+  - Time switch: no 1 h intake window may overlap 02:00-03:00 local time;
+    an intake time `t` is rejected if 01:00 < `t` < 03:00 (01:00 and 03:00
+    accepted, 01:01 to 02:59 rejected). Implemented in
+    `schedule_check_intakes()`, tests in `schedule_tests`, rule in
+    `code/raspberry-pi/src/schedule/README.md` (`device.example.json` is
+    strict JSON without comments, so the rule is only in the README).
+    Note: 01:59 is rejected, because its window (01:59-02:59) lies in the
+    switch hour.
+  - No secrets in logs: all `log_*()` calls of the gateway use constant
+    texts; the token, chat id, PSK and address are never passed to the
+    logging module or written anywhere else (checked in `main.c`,
+    `device_config.c`, `telegram.c`, `notifier.c`).
 
-### 23. Schedule build — partial
+### 23. Schedule build — done
 Prompt (original, unchanged):
 
 ```text
@@ -367,8 +417,15 @@ Raspberry Pi Schedule build. Compute target weights (quantity × tablet weight) 
 ```
 
 - Note: `schedule_build_startup()` exists. Check against the requirements and close.
+- Done (2026-12-08): checked against Requirements 1.5 and 1.10 (target weight
+  = quantity x tablet weight in mg, only times and target weights in the
+  start-up schedule, names and ids stay on the Pi); no gap in the code. Host
+  tests added in `schedule_test.c`: target-weight limits (100 x 100 g without
+  overflow, sum of one intake, exactly 100 g per day), empty schedule and
+  argument errors, 16 intakes accepted and 17 rejected, encoded STARTUP
+  message without names.
 
-### 24. Reminders — partial
+### 24. Reminders — done
 Prompt (original, unchanged):
 
 ```text
@@ -376,6 +433,16 @@ Raspberry Pi Reminders. Add schedule_check_due() and the reminder text (names an
 ```
 
 - Note: `schedule_check_due()` and `schedule_format_reminder()` exist. Check and close.
+- Done (2026-12-08): checked against Requirements 1.11 and 4.5: only names
+  and quantities in the text, clock injected (`schedule_check_due()` gets the
+  times, `reminder_tracker` the Unix time), sending as a callback (notifier
+  with injected send function); no gap in the code. Host tests added in
+  `schedule_test.c`: longest possible reminder fits `NOTIFIER_TEXT_CAPACITY`,
+  exact buffer boundary, argument errors of both functions, umlauts. Finding:
+  json-c strict mode rejects unescaped umlauts in the configuration file
+  (`"Präparat"` gives "invalid configuration"); they must be written as
+  `"Pr\u00e4parat"`. Documented in `code/raspberry-pi/src/schedule/README.md`,
+  behaviour not changed (open decision).
 
 ### 25. NTP integration — done (Johannes, with task 27 step 2)
 Prompt (original, unchanged):
@@ -410,7 +477,7 @@ Raspberry Pi Gateway main. Wire main(): logging, config, time sync, BLE central,
 - Step 3 done: `code/raspberry-pi/src/notifications/notifier.c` sends Telegram texts in its own thread from a fixed queue (16 texts, oldest dropped when full) with retries (10 s doubling up to 5 min, repeated until the Telegram API is reachable again as in Threat D3 of the security document; decision Johannes, no attempt limit); tests in `notifier_test.c` (`notifier_tests`).
 - Step 4a done: `code/raspberry-pi/src/main.c` wires logging, device configuration (fails without valid Telegram credentials), time thread (`ntp_clock`, last valid time file), Telegram thread, schedule (invalid: "invalid configuration" warning, no BLE, no schedule, Requirement 1.10), BLE central with dispatcher, STARTUP after the connected event only with valid time (`ble_send_startup_data_at()`, Requirements 1.2 and 1.4), reminders once per intake time (`src/gateway/reminder_tracker.c`, Austrian local time from the ESP32 `wall_clock`, no reminders without valid time, no repeat when NTP moves the time back), warnings for reports, heartbeat timeout and "no valid time" (`src/gateway/gateway_events.c`, texts of task 26), and a clean shutdown on `SIGTERM`/`SIGINT` that saves the last valid time (MISRA 21.5 and 21.10 records updated). Call: `medication_dispenser_gateway CONFIG_FILE LAST_TIME_FILE`. Tests: `reminder_tracker_tests`, `gateway_events_tests`, `startup_transfer_tests` (new variant); `main()` itself was smoke-tested on the host with stubbed BlueZ and Telegram (start, schedule sent, reminder at the intake time, invalid configuration, shutdown with saving).
 - Step 4b done: Threat D3 in `docs/security/stride.tex` has an update note (measure implemented on this branch; the status of the analysed commit stays "O", "P" after merge and a new scan); `telegram.c` uses `CURLOPT_PROTOCOLS_STR` (libcurl 7.85 or newer, no deprecation warning); the unused English `telegram_heartbeat_timeout_alert()` was removed (all warnings come from `alerts.c`).
-- Step 5 (done, 2026-12-05 to 2026-12-07): end-to-end test with ESP32, scale and Pi. Passed on the real hardware: configuration loaded, NTP time valid, Telegram reminder exactly at the intake time (Austrian local time), "dispenser not reachable" warning after two minutes without heartbeat. Findings: (1) the HX711 must be wired to GPIO 33 (DT) and GPIO 32 (SCK) as in `code/esp32/components/weight/README.md`; the Design Document still lists GPIO 19/18 (team decision needed: update the Design Document); (2) bug fixed in `bluez_central.c`: `ble_find_interface()` returned an iterator inside the property array, so `ble_dict_get()` never found the `Address` and the gateway scanned forever without connecting (not covered by host tests, found on the hardware); (3) bug fixed in `code/esp32/components/ble/ble_secure_transport.c`: the 128-bit UUID bytes gave `7e400001-b5f3-93f3-...` instead of `7e400001-b5a3-f393-...` of `ble_wire.h` and `SECURE_CHANNEL.md`, so the Pi connected but never found the message characteristic and the ESP32 closed the link after its 15 s handshake timeout (ESP32 must be flashed again; calibration and PSK stay in NVS); (4) bug fixed in `code/esp32/components/ble/ble_secure_transport.c`: NimBLE raises `BLE_GAP_EVENT_NOTIFY_TX` synchronously inside `ble_gatts_notify_custom()`, so the handler sent the same fragment again recursively until `assert failed: spinlock_acquire` rebooted the ESP32 at the first protected notification (FAULT "filling error" after the STARTUP); the event is now deferred while a notification is queued and the next fragment is sent afterwards, iteratively (found with the backtrace of `idf.py monitor`; the handshake reply uses a single notification and was not affected).
+- Step 5 (done, 2026-12-05 to 2026-12-07): end-to-end test with ESP32, scale and Pi. Passed on the real hardware: configuration loaded, NTP time valid, Telegram reminder exactly at the intake time (Austrian local time), "dispenser not reachable" warning after two minutes without heartbeat. Findings: (1) the HX711 must be wired to GPIO 33 (DT) and GPIO 32 (SCK); the Design Document lists GPIO 19/18, deviation documented in `code/esp32/components/weight/README.md`; (2) bug fixed in `bluez_central.c`: `ble_find_interface()` returned an iterator inside the property array, so `ble_dict_get()` never found the `Address` and the gateway scanned forever without connecting (not covered by host tests, found on the hardware); (3) bug fixed in `code/esp32/components/ble/ble_secure_transport.c`: the 128-bit UUID bytes gave `7e400001-b5f3-93f3-...` instead of `7e400001-b5a3-f393-...` of `ble_wire.h` and `SECURE_CHANNEL.md`, so the Pi connected but never found the message characteristic and the ESP32 closed the link after its 15 s handshake timeout (ESP32 must be flashed again; calibration and PSK stay in NVS); (4) bug fixed in `code/esp32/components/ble/ble_secure_transport.c`: NimBLE raises `BLE_GAP_EVENT_NOTIFY_TX` synchronously inside `ble_gatts_notify_custom()`, so the handler sent the same fragment again recursively until `assert failed: spinlock_acquire` rebooted the ESP32 at the first protected notification (FAULT "filling error" after the STARTUP); the event is now deferred while a notification is queued and the next fragment is sent afterwards, iteratively (found with the backtrace of `idf.py monitor`; the handshake reply uses a single notification and was not affected).
 - End-to-end test results (2026-12-07, ESP32 firmware of this branch, Raspberry Pi 4 with Ubuntu 26.04.1, own Telegram bot; ESP32 newly calibrated and commissioned with a new PSK):
   - authenticated BLE connection (ECDHE + PSK), schedule and time sent, heartbeat every 30 s, connection stable (Requirements 1.4, 3.1-3.3): passed
   - empty tray: one warning "nicht die richtige Tagesmenge" on Telegram, connection kept (Requirement 2.9): passed
@@ -419,16 +486,29 @@ Raspberry Pi Gateway main. Wire main(): logging, config, time sync, BLE central,
   - ESP32 reset: "dispenser not reachable" after two minutes without heartbeat, automatic reconnect, schedule sent again (Requirements 3.4, 3.5): passed
   - Telegram reminder exactly at the intake time in Austrian local time, name and quantity only (Requirements 1.11, 4.5): passed
   - intake: coin removed after the reminder, RESULT received and mapped to the German warning text; the result was "falsche Menge" (Requirement 1.6): chain passed, measured removal outside the tolerance
-- Findings for the team: (a) the dose tolerance of 50 mg (`DOSING_TOLERANCE_MILLIGRAMS`) is very tight for the prototype mechanics (load cell fixed with tape, calibrated with one coin); with two 1-cent coins (4.6 g) the filling was never accepted, with the calibration coin (7.5 g) it was, and the removal of the coin was rated "wrong amount"; a firm mounting, a calibration with a heavier reference or a larger tolerance should be decided; (b) the ESP32 takes the schedule only at its first connection of the day and afterwards only the time ("Time updated after reconnect"), so after a change of `device.json` the ESP32 must be restarted; (c) intermittent HX711 sensor faults with loose breadboard contacts of the load cell wires; (d) GPIO 33/32 for the HX711 (see (1) above) must be reflected in the Design Document.
+- Findings for the team: (a) the dose tolerance of 50 mg (`DOSING_TOLERANCE_MILLIGRAMS`) is very tight for the prototype mechanics (load cell fixed with tape, calibrated with one coin); with two 1-cent coins (4.6 g) the filling was never accepted, with the calibration coin (7.5 g) it was, and the removal of the coin was rated "wrong amount"; a firm mounting, a calibration with a heavier reference or a larger tolerance should be decided; (b) the ESP32 takes the schedule only at its first connection of the day and afterwards only the time ("Time updated after reconnect"), so after a change of `device.json` the ESP32 must be restarted; (c) intermittent HX711 sensor faults with loose breadboard contacts of the load cell wires; (d) GPIO 33/32 for the HX711 (see (1) above): deviation documented in `code/esp32/components/weight/README.md`.
 
-### 28. Loopback integration test — open
+### 28. Loopback integration test — done
 Prompt (original, unchanged):
 
 ```text
 Verification and release - Loopback integration test. Add a host test connecting the gateway startup transfer and message handling to the ESP32 logic over an in-memory transport (handshake, startup, results, heartbeats, day end, reconnect). Use the real secure-channel backends.
 ```
 
-### 29. Interop CI script — partial
+- Done (2026-12-08): `code/raspberry-pi/test/loopback_test.c` (`loopback_tests`,
+  needs mbedTLS 3.6 like the interop test, also run by
+  `code/tests/run_host_checks.sh`). Real secure-channel backends on both
+  sides and the pure modules of gateway and ESP32; only BlueZ, NimBLE and
+  the radio are replaced by an in-memory link, the glue of `bluez_central.c`,
+  `main.c`, `app_ble.c`, `dose_task.c` and `day_end_sequence.c` is repeated
+  in the test. Covered: handshake, STARTUP, filling check, heartbeats,
+  results with warnings, connection loss with "not reachable" warning,
+  buffered results, reconnect, replay of an old frame, day end, missed last
+  dose, wrong PSK. Gaps (documented in `code/raspberry-pi/test/README.md`):
+  BLE fragmentation/GATT/MTU, and the day end after the wait for the reports
+  (LED hold, deep sleep) need the hardware.
+
+### 29. Interop CI script — done
 Prompt (original, unchanged):
 
 ```text
@@ -436,27 +516,64 @@ Verification and release Interop CI script. Add a script and CMake target for th
 ```
 
 - Note: the interop ctest `secure_channel_interop_test` exists; the script and CI job are missing.
+- Done (2026-12-08): `code/tests/run_host_checks.sh` (strict build with
+  `-Werror` in `code/raspberry-pi/build-host-checks`, interop check, which
+  fails if mbedTLS 3.6 is missing, loopback test of task 28, all host tests,
+  `misra_c_screening`, `misra_deviation_list`), CMake target `host_checks`,
+  workflow `.github/workflows/host-checks.yml` ("Host tests and checks", push
+  and pull request to `main`, Ubuntu 26.04 container, MISRA report as
+  artifact; `security-scan.yml` unchanged). Run locally in WSL and as root in
+  an `ubuntu:26.04` container: all passed. The root-only owner tests of task
+  22 are skipped where `chown()` is not permitted. The ESP32 firmware is not
+  built by the workflow (ESP-IDF).
 
-### 30. Traceability matrix — open
+### 30. Traceability matrix — done
 Prompt (original, unchanged):
 
 ```text
 Verification and release Traceability matrix. Generate docs/traceability.md mapping each Design Document requirement (1.1–6.2) to code and tests, flagging gaps.
 ```
 
-### 31. Hardware test plan — open
+- Done (2026-12-08): `docs/traceability.md` maps Requirements 1.1-6.2 to
+  files/functions, host tests, the end-to-end test of task 27 and open
+  hardware tests, with a table of the documented deviations, the values
+  fixed by the group and the gaps (schedule only at the first connection,
+  "unexpected increase", comparison basis of the tolerance, no host test of
+  the BLE address filter, fragmentation/MTU, open hardware tests). Built
+  from the `Requirement N.M` references in the code and checked by hand.
+
+### 31. Hardware test plan — done
 Prompt (original, unchanged):
 
 ```text
 Verification and release Hardware test plan. Write a hardware-in-the-loop checklist (BLE MTU, handshake, heartbeats, jamming, power loss, deep-sleep LED hold, calibration, filling check, intake-window scenarios) with pass/fail criteria.
 ```
 
-### 32. Crypto review package — open
+- Done (2026-12-08): `docs/hardware-test-plan.md` with set-up, general
+  fail rules and 34 items in five groups (BLE link and secure channel, power
+  and day end, sensor and calibration, filling check and intake scenarios,
+  gateway/time/Telegram), each with steps, pass criteria, requirements and
+  status. Passed in the end-to-end test of 2026-12-07: A4, A6, C2, C5, D1,
+  D2, E1 and parts of A1, A2, A7, D3, D4; the rest is open (summary at the
+  end of the plan).
+
+### 32. Crypto review package — done
 Prompt (original, unchanged):
 
 ```text
 Verification and release Crypto review package. Prepare the independent review package for SECURE_CHANNEL.md and both backends (threat mapping, test vectors, known limitations).
 ```
+
+- Done (2026-12-08): `docs/crypto-review.md` with scope, protocol summary,
+  mapping to the STRIDE threats S1-S3, T1, T2, I1, I2, T6, D1, E1
+  (`docs/security/stride.tex` unchanged, references correct), existing tests
+  as evidence (no fixed known-answer vectors yet; a deterministic vector
+  test is recommended), twelve known limitations checked in the code and a
+  reviewer checklist. Findings for the team: forward secrecy holds, but the
+  ephemeral private keys are erased only at the end of the connection; the
+  two nonce prefixes are not checked for equality (probability 2^-32); the
+  Pi has no explicit public-key check; no flash encryption for the PSK. The
+  review itself is still open.
 
 ## Open decisions
 
@@ -477,6 +594,11 @@ Verification and release Crypto review package. Prepare the independent review p
   fragment data to `ATT_MTU - 3 - 8` below 191. Both implementations use fixed
   180-byte fragment data and require MTU 191 (behaviour unchanged); the text
   must be clarified by the team.
+- Umlauts in the configuration file (task 24): json-c strict mode rejects
+  unescaped non-ASCII bytes, so `"Präparat"` makes the whole configuration
+  invalid; `"Pr\u00e4parat"` works. Keep strict mode and document it
+  (current state) or accept UTF-8 (e.g. without `JSON_TOKENER_STRICT` but
+  with `JSON_TOKENER_VALIDATE_UTF8`, which also relaxes other rules).
 - After the system runs: walk through the Design Document manually and compare
   with this list, since the list came from an automatic coverage analysis.
 

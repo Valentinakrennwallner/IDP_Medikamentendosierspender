@@ -8,7 +8,11 @@ Requirements 1.5, 1.9-1.11 and 4.6. Tested on the host (`schedule_tests`).
   links, requires a regular file owned by the current user with mode 600
   (Requirement 4.6), and parses it. On any error the schedule is cleared and
   must not be sent to the ESP32; the caller sends the Telegram alert
-  (Requirement 1.10).
+  (Requirement 1.10; `main_load_schedule()` in `src/main.c` posts
+  "invalid configuration"). A missing or unreadable file is already
+  rejected by `device_config_load()` before, and the gateway then stops
+  without a warning (no bot token; documented deviation in
+  `src/gateway/README.md`).
 - `schedule_parse()` validates the `medications` and `intakes` members of the
   configuration (see `config/device.example.json`); other members are ignored.
   The target weight of each intake is the sum of quantity x tablet weight
@@ -32,7 +36,34 @@ A configuration is rejected if any of these is violated:
   quantity 1-100, no medication twice in one intake.
 - 1 h intake windows must not overlap or extend past midnight (same rule as
   the ESP32 `dosing` module, which would otherwise reject the schedule).
+- No 1 h intake window may overlap the hour of the summer/winter time
+  switch, 02:00-03:00 Austrian local time: an intake time `t` is rejected if
+  01:00 < `t` < 03:00. 01:00 (window 01:00-02:00) and 03:00 are accepted,
+  01:01 to 02:59 are rejected. On the summer-time day that hour does not
+  exist on the ESP32 clock (the window would be shortened), on the
+  winter-time day it is passed twice (the window would be evaluated twice).
+  The rule applies every day, because the schedule is the same every day.
 - Daily total at most 100 g (load cell capacity).
+
+The file is parsed in json-c strict mode, which also rejects unescaped
+non-ASCII bytes. Names with umlauts must be written with JSON escapes, e.g.
+`"Pr\u00e4parat"` for "Präparat"; the reminder then contains the UTF-8
+text.
+
+## Reminders
+
+- The clock is injected: `schedule_check_due()` gets the previous and the
+  current local time of day from the caller (in the gateway
+  `src/gateway/reminder_tracker.c`, which converts the synchronised Unix
+  time into Austrian local time).
+- Sending is a callback: the gateway queues the text with `notifier_post()`;
+  the notifier thread sends it with the injected send function
+  (`main_send_telegram()` in `main.c`, which calls `telegram_send_message()`).
+- Minimal content (Requirement 4.5): the fixed prefix, then quantity and
+  name of each medication; no time, weight or id. The longest possible
+  reminder (8 medications, quantity 100, 63-character names, 593 bytes)
+  fits the notifier queue entry (`NOTIFIER_TEXT_CAPACITY`, 768 bytes)
+  (`schedule_tests`).
 
 ## Dependencies and notes
 

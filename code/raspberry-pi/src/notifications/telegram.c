@@ -1,13 +1,13 @@
 #include "telegram.h"
 
+#include "../text/bounded_text.h"
+
 #include <curl/curl.h>
 #include <openssl/ssl.h>
 #include <pthread.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
@@ -16,6 +16,16 @@
 #define TELEGRAM_MESSAGE_MAX_LENGTH 4096U
 #define TELEGRAM_RESPONSE_CAPACITY 4096U
 #define TELEGRAM_REQUEST_TIMEOUT_SECONDS 20L
+#define TELEGRAM_URL_PREFIX "https://api.telegram.org/bot"
+#define TELEGRAM_URL_SUFFIX "/sendMessage"
+/*
+ * Fixed request buffers instead of malloc() (MISRA C:2012 Rule 21.3), with
+ * the capacities computed before from the longest accepted token, chat id
+ * and message (URL encoding needs at most three bytes per byte).
+ */
+#define TELEGRAM_URL_CAPACITY (TELEGRAM_BOT_TOKEN_MAX_LENGTH + 64U)
+#define TELEGRAM_POST_CAPACITY \
+    ((TELEGRAM_CHAT_ID_MAX_LENGTH * 3U) + (TELEGRAM_MESSAGE_MAX_LENGTH * 3U) + 32U)
 
 typedef struct
 {
@@ -84,6 +94,10 @@ static bool telegram_token_is_valid(const char *bot_token)
         else if (!is_digit)
         {
             return false;
+        }
+        else
+        {
+            /* A digit of the bot id before the separator. */
         }
     }
 
@@ -229,13 +243,12 @@ static bool telegram_response_was_accepted(const char *response)
 
 /*
  * Release libcurl-owned request data without exposing the token or message.
+ * Design Document, Chapter 2, Section 2.1 (Telegram connection).
  */
 static void telegram_release_request(CURL *curl_handle,
                                     struct curl_slist *headers,
-                                    char *url,
                                     char *encoded_chat_id,
-                                    char *encoded_message,
-                                    char *post_fields)
+                                    char *encoded_message)
 {
     if (curl_handle != NULL)
     {
@@ -245,10 +258,68 @@ static void telegram_release_request(CURL *curl_handle,
     {
         curl_slist_free_all(headers);
     }
-    free(url);
     curl_free(encoded_chat_id);
     curl_free(encoded_message);
-    free(post_fields);
+}
+
+/*
+ * Build "https://api.telegram.org/bot<token>/sendMessage" in the buffer.
+ * Returns false (and an empty text) if an argument is NULL or the URL does
+ * not fit; the token itself is checked by telegram_send_message().
+ * Design Document, Chapter 2, Section 2.1 (Telegram connection) and
+ * Chapter 6, Section 6.2, Requirement 4.5.
+ */
+bool telegram_build_url(const char *bot_token, char *url, size_t capacity)
+{
+    size_t length = 0U;
+    bool built = false;
+
+    if ((url != NULL) && (capacity > 0U))
+    {
+        url[0] = '\0';
+        built = (bot_token != NULL) &&
+                bounded_text_append(url, capacity, &length, TELEGRAM_URL_PREFIX) &&
+                bounded_text_append(url, capacity, &length, bot_token) &&
+                bounded_text_append(url, capacity, &length, TELEGRAM_URL_SUFFIX);
+        if (!built)
+        {
+            url[0] = '\0';
+        }
+    }
+
+    return built;
+}
+
+/*
+ * Build the POST body "chat_id=<encoded chat id>&text=<encoded message>"
+ * from the URL-encoded values. Returns false (and an empty text) if an
+ * argument is NULL or the body does not fit.
+ * Design Document, Chapter 2, Section 2.1 (Telegram connection) and
+ * Chapter 6, Section 6.2, Requirement 4.5.
+ */
+bool telegram_build_post_fields(const char *encoded_chat_id,
+                                const char *encoded_message,
+                                char *post_fields,
+                                size_t capacity)
+{
+    size_t length = 0U;
+    bool built = false;
+
+    if ((post_fields != NULL) && (capacity > 0U))
+    {
+        post_fields[0] = '\0';
+        built = (encoded_chat_id != NULL) && (encoded_message != NULL) &&
+                bounded_text_append(post_fields, capacity, &length, "chat_id=") &&
+                bounded_text_append(post_fields, capacity, &length, encoded_chat_id) &&
+                bounded_text_append(post_fields, capacity, &length, "&text=") &&
+                bounded_text_append(post_fields, capacity, &length, encoded_message);
+        if (!built)
+        {
+            post_fields[0] = '\0';
+        }
+    }
+
+    return built;
 }
 
 /*
@@ -267,18 +338,14 @@ telegram_result_t telegram_send_message(const char *bot_token,
     struct curl_slist *headers = NULL;
     char *encoded_chat_id = NULL;
     char *encoded_message = NULL;
-    char *url = NULL;
-    char *post_fields = NULL;
+    char url[TELEGRAM_URL_CAPACITY] = {0};
+    char post_fields[TELEGRAM_POST_CAPACITY] = {0};
     const curl_version_info_data *version_info;
     telegram_request_context_t request_context = {0};
     long response_code = 0L;
     time_t verification_time;
-    size_t url_capacity;
-    size_t post_capacity;
-    size_t token_length;
     size_t chat_length;
     size_t message_length;
-    int format_result;
     CURLcode curl_result;
     CURLcode option_result;
     telegram_result_t result = TELEGRAM_RESULT_REQUEST_FAILED;
@@ -321,31 +388,10 @@ telegram_result_t telegram_send_message(const char *bot_token,
         return TELEGRAM_RESULT_INITIALIZATION_FAILED;
     }
 
-    token_length = strlen(bot_token);
+    /* Lengths were limited above, so the fixed buffers always suffice. */
     chat_length = strlen(chat_id);
     message_length = strlen(message);
-    if ((token_length > (SIZE_MAX - 64U)) ||
-        (chat_length > ((SIZE_MAX - 32U) / 3U)) ||
-        (message_length > ((SIZE_MAX - 32U) / 3U)))
-    {
-        result = TELEGRAM_RESULT_INVALID_ARGUMENT;
-        goto cleanup;
-    }
-
-    url_capacity = token_length + 64U;
-    post_capacity = (chat_length * 3U) + (message_length * 3U) + 32U;
-    url = malloc(url_capacity);
-    post_fields = malloc(post_capacity);
-    if ((url == NULL) || (post_fields == NULL))
-    {
-        result = TELEGRAM_RESULT_INITIALIZATION_FAILED;
-        goto cleanup;
-    }
-
-    format_result = snprintf(url, url_capacity,
-                             "https://api.telegram.org/bot%s/sendMessage",
-                             bot_token);
-    if ((format_result < 0) || ((size_t)format_result >= url_capacity))
+    if (!telegram_build_url(bot_token, url, sizeof(url)))
     {
         goto cleanup;
     }
@@ -358,9 +404,8 @@ telegram_result_t telegram_send_message(const char *bot_token,
         goto cleanup;
     }
 
-    format_result = snprintf(post_fields, post_capacity, "chat_id=%s&text=%s",
-                             encoded_chat_id, encoded_message);
-    if ((format_result < 0) || ((size_t)format_result >= post_capacity))
+    if (!telegram_build_post_fields(encoded_chat_id, encoded_message, post_fields,
+                                    sizeof(post_fields)))
     {
         goto cleanup;
     }
@@ -425,8 +470,10 @@ telegram_result_t telegram_send_message(const char *bot_token,
     result = TELEGRAM_RESULT_OK;
 
 cleanup:
-    telegram_release_request(curl_handle, headers, url, encoded_chat_id,
-                             encoded_message, post_fields);
+    telegram_release_request(curl_handle, headers, encoded_chat_id, encoded_message);
+    /* The URL holds the bot token and the body the text: wipe both. */
+    OPENSSL_cleanse(url, sizeof(url));
+    OPENSSL_cleanse(post_fields, sizeof(post_fields));
     return result;
 }
 

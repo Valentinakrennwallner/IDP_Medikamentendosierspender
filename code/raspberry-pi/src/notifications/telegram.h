@@ -1,6 +1,8 @@
 #ifndef TELEGRAM_H
 #define TELEGRAM_H
 
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "../time_sync/time_sync.h"
@@ -25,6 +27,24 @@ telegram_result_t telegram_send_message(const char *bot_token,
                                         const char *chat_id,
                                         const char *message,
                                         int64_t certificate_time_unix);
+
+/*
+ * Build the request URL "https://api.telegram.org/bot<token>/sendMessage".
+ * Returns false and an empty text if an argument is NULL or it does not
+ * fit. Used by telegram_send_message(); public for the host tests.
+ */
+bool telegram_build_url(const char *bot_token, char *url, size_t capacity);
+
+/*
+ * Build the POST body "chat_id=<id>&text=<text>" from the URL-encoded chat
+ * id and message. Returns false and an empty text if an argument is NULL or
+ * it does not fit. Used by telegram_send_message(); public for the host
+ * tests.
+ */
+bool telegram_build_post_fields(const char *encoded_chat_id,
+                                const char *encoded_message,
+                                char *post_fields,
+                                size_t capacity);
 
 /* Select synchronized or persisted certificate time, then send the message. */
 telegram_result_t telegram_send_message_with_time(

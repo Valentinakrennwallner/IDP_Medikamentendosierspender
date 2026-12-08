@@ -14,6 +14,11 @@ tampering. They also check the static session pool: the test is built with
 `SECURE_CHANNEL_POOL_SIZE=2`, a third session is refused, `secure_channel_clear()`
 frees a slot for reuse, and a cleared handle is rejected.
 
+All tests of this directory, the interop check and the MISRA screening are
+run together by `../../tests/run_host_checks.sh` (CMake target
+`host_checks`, CI workflow "Host tests and checks"; see the repository
+README).
+
 `secure_channel_interop_tests` (`secure_channel_interop_test.c`) checks the
 gateway OpenSSL backend against the ESP32 mbedTLS backend
 (`../../esp32/components/ble/secure_channel_mbedtls.c`) on the host: the Pi
@@ -30,6 +35,30 @@ with a CMake warning when it is missing. It keeps the production pool size of
 1 for both backends and checks that a second session is refused and that a
 full handshake works again after `secure_channel_clear()`. It does not replace an
 interoperability check on the real hardware.
+
+`loopback_tests` (`loopback_test.c`, task 28) connect the gateway and the
+ESP32 logic over an in-memory link with both real secure-channel backends
+(OpenSSL on the gateway, mbedTLS on the ESP32, renamed as in the interop
+test). Real modules: `schedule`, `startup_transfer`, `heartbeat_monitor`,
+`message_dispatch`, `alerts` (gateway) and `startup_session`,
+`link_supervisor`/`heartbeat_client`, `report_buffer`, `dose_monitor` with
+`dosing`/`day_end`, `wall_clock` (ESP32). Only BlueZ, NimBLE and the radio
+are replaced; the few lines of glue of `bluez_central.c`, `main.c`,
+`app_ble.c`, `dose_task.c` and `day_end_sequence.c` are repeated in the
+test. One simulated day (Austrian winter time): handshake and STARTUP,
+filling error and correct filling (FAULT active/cleared with warning),
+heartbeats every 30 s all acknowledged, not yet taken and taken in the
+first window, unscheduled removal with warning, connection loss (warning
+"not reachable" exactly once after 2 min, reconnect attempts), results
+buffered in autonomous mode, reconnect with new keys (only the time taken,
+buffered results delivered in order), day end (DAY_END last, all reports
+sent, heartbeat stopped on the ESP32, no monitoring on the gateway), and a
+frame of the first session rejected by the second. Further scenarios: a
+missed last dose (MISSED with the last intake index and warning, then
+DAY_END), and a wrong PSK (no connection, no schedule, red LED after 15 s).
+Not covered: BLE fragmentation, GATT and MTU (the link carries whole
+messages), and everything after the wait for the reports at the day end
+(LED hold, closing BLE, deep sleep), which needs the hardware.
 
 `report_message_tests` (`report_message_test.c`) cover the shared result and
 fault payloads (`../../protocol/src/report_message.c`): exact byte layout and
@@ -59,11 +88,47 @@ The startup-transfer tests cover the schedule/time payload, rejection of
 invalid schedules or unsynchronized time, and the size limit of one protected
 message. The HX711 weighing tests live in `../../esp32/test`.
 
+`schedule_tests` (`schedule_test.c`) cover the schedule module
+(`../src/schedule`): a valid configuration (names, tablet weights rounded to
+milligrams, intakes sorted, target weight = quantity x tablet weight), the
+rejection and clearing of invalid configurations (JSON, medications, items,
+times, windows, daily total), the hour of the time switch (01:00 and 03:00
+accepted, 01:01, 01:59, 02:00 and 02:59 rejected), the target-weight limits
+(100 x 100 g rejected without overflow, the sum within one intake above
+100 g rejected, exactly 100 g per day accepted), the start-up schedule
+(`schedule_build_startup()`: times and target weights, empty schedule and
+argument errors, buffer too small, 16 intakes accepted and 17 rejected, the
+encoded STARTUP message holds no medication names or ids),
+`schedule_check_due()` (also argument errors), `schedule_format_reminder()`
+(exact text, longest possible reminder within `NOTIFIER_TEXT_CAPACITY`,
+exact buffer boundary, escaped umlauts as UTF-8 and unescaped UTF-8
+rejected, argument errors), the file checks of `schedule_load()` (mode 600,
+group/other access, symbolic link, missing file, invalid JSON, empty file,
+invalid content, directory, and another owner when the test runs as root)
+and the example configuration.
+
 Add tests for schedule validation and target-weight calculation, time-sync
 recovery, notification formatting, and secure protocol handling.
 
-The `telegram_tests` target covers invalid credentials/arguments and refusal
-to send when no trusted certificate time is available. It does not contact the
+The `telegram_tests` target covers invalid credentials/arguments (also a
+token above 128 characters), refusal to send when no trusted certificate
+time is available, and the request builders `telegram_build_url()` and
+`telegram_build_post_fields()` (exact text, exact buffer boundary,
+truncation and NULL arguments give `false` and an empty text).
+
+`bounded_text_tests` (`bounded_text_test.c`) compare `bounded_text_copy()`
+byte for byte with `snprintf(..., "%s", ...)` for every capacity from 0 to
+longer than the source (the call it replaces in `bluez_central.c`), and
+check `bounded_text_append()`: whole parts only, the exact boundary, an
+unchanged text after a failed append, and NULL arguments.
+
+`time_sync_tests` (`time_sync_test.c`) cover the retry policy and the file
+of the last valid time: round trip from 1 to `INT64_MAX`, the saved text
+(decimal number and newline), truncation of a longer old file, accepted
+contents (with and without newline, leading zeros) and rejected ones
+(empty, zero, sign, spaces, CR, a second line, other characters, above
+`INT64_MAX`, too long), a missing file and directory, and that a rejected
+file leaves the service unchanged. It does not contact the
 live Telegram service; end-to-end notification checks require a controlled
 test bot and must never use real medication data.
 
@@ -84,8 +149,9 @@ addresses, keys of wrong length, with non-hex characters or trivial patterns
 (all equal, counting up or down, also across 0xFF), placeholder and malformed
 tokens and chat ids, missing members and wrong types, broken JSON, the example
 file (placeholders only), and the file checks of `device_config_load()`
-(mode 600 accepted, group or other access, symbolic link, empty, missing file
-and directory rejected). After every error the output must be all zeros
+(mode 600 accepted, group or other access, symbolic link, empty, invalid
+JSON, missing file and directory rejected; another owner rejected when the
+test runs as root). After every error the output must be all zeros
 (Requirements 4.6, 4.7 and 4.8).
 
 `time_service_tests` (`time_service_test.c`) check the kernel clock decision

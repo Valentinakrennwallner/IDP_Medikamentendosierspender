@@ -32,9 +32,9 @@ them: the build file of the ESP32 component \texttt{weight}
 (\texttt{code/esp32/components/weight/CMakeLists.txt}) now names the
 dependency \texttt{esp\_driver\_gpio} instead of \texttt{driver}, without a
 functional change (\texttt{esp\_driver\_gpio} is already part of the ESP32
-SBOM), and the standalone bench utility \texttt{utils/esp32-weight/} was
-added, which is not part of the firmware and is not analysed in this
-document. The code of the ESP32 firmware and of the gateway
+SBOM), and the standalone bench utilities \texttt{utils/esp32-weight/} and
+\texttt{utils/esp32-led/} were added, which are not part of the firmware and
+are not analysed in this document. The code of the ESP32 firmware and of the gateway
 (\texttt{code/esp32/}, \texttt{code/raspberry-pi/}, \texttt{code/protocol/})
 is otherwise unchanged.
 

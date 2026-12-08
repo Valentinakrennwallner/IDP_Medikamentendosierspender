@@ -36,6 +36,14 @@ only passes plausible measurements (Requirement 2).
   implementation uses `dosing_table_create()` and `dosing_evaluate()`, with
   the prefix of the dosing component like all its functions. The functions
   were not renamed.
+- Chapter 2, Section 2.1 names `weight_check_filling()` as a function of the
+  weight module. The filling check is `dosing_filling_is_correct()` in this
+  component (comparison of the weight with the day's total within the
+  tolerance), because it needs the received schedule and the tolerance of
+  the dose evaluation; `dose_monitor_check_filling()` in
+  `components/dose_monitor` uses it for the flashing, the report and the
+  10 s recheck (Requirements 2.9 and 2.10). The weight component itself has
+  no filling check.
 
 ## Assumptions not fixed in the Design Document
 

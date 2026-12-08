@@ -8,8 +8,11 @@ the same file is read separately by `schedule_load()`. Tested on the host
 (`device_config_tests`).
 
 - `device_config_load()` opens the file without following symbolic links and
-  requires a regular file owned by the current user with mode 600
-  (Requirement 4.6), like `schedule_load()`. The read buffer, which holds the
+  requires a regular file owned by the user the gateway runs as, with no
+  permissions for group and others (Requirement 4.6), like
+  `schedule_load()`. Mode 600 is accepted, and so are stricter modes such as
+  400; any group or other bit is rejected. The owner bits themselves are not
+  checked. The read buffer, which holds the
   key and the token, is cleared afterwards.
 - `device_config_parse()` checks the members and ignores all others:
 

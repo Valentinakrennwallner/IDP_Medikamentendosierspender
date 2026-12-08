@@ -22,6 +22,11 @@ GPIO 25 red, GPIO 26 green, and GPIO 27 blue, all active high, each through a
   `gpio_hold_en()` uses the RTC hold for RTC pins such as GPIO 25 (red), so
   the behaviour is the same; only the function name differs. The EN reset
   of the next morning releases the hold (chip reset).
+- Function names (names only, behaviour as specified): Chapter 2,
+  Section 2.1 names `led_set_status()` and `led_self_test()`; the
+  implementation uses `led_status_set()` and `led_status_self_test()`, with
+  the prefix of the LED component like all its functions. The functions
+  were not renamed.
 - All three series resistors are 220 Ohm instead of 220 Ohm (red) and
   160 Ohm (green, blue) (Chapter 2, Section 2.4, Table 5 and Figure 3).
   Green and blue are somewhat dimmer; the software is not affected.

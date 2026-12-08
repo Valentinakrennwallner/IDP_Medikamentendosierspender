@@ -5,8 +5,10 @@ module (Design Document, Chapter 2, Section 2.1, safety module 4) and
 Requirements 1.5, 1.9-1.11 and 4.6. Tested on the host (`schedule_tests`).
 
 - `schedule_load()` opens the configuration file without following symbolic
-  links, requires a regular file owned by the current user with mode 600
-  (Requirement 4.6), and parses it. On any error the schedule is cleared and
+  links, requires a regular file owned by the user the gateway runs as, with
+  no permissions for group and others (Requirement 4.6; mode 600 and
+  stricter modes such as 400 are accepted, any group or other bit is
+  rejected, the owner bits are not checked), and parses it. On any error the schedule is cleared and
   must not be sent to the ESP32; the caller sends the Telegram alert
   (Requirement 1.10; `main_load_schedule()` in `src/main.c` posts
   "invalid configuration"). A missing or unreadable file is already
@@ -20,8 +22,10 @@ Requirements 1.5, 1.9-1.11 and 4.6. Tested on the host (`schedule_tests`).
 - `schedule_build_startup()` fills the intake times and target weights sent to
   the ESP32 (Requirement 1.5).
 - `schedule_check_due()` reports an intake whose time lies in
-  `(previous, now]`; the caller keeps the time of its previous check, so each
-  reminder is sent exactly once, also across midnight (Requirement 1.11).
+  `(previous, now]`, also across midnight. It is the function named in
+  Chapter 2, Section 2.1 and is tested (`schedule_tests`), but the gateway
+  does not use it: the reminders come from `reminder_tracker_next_due()` in
+  `src/gateway/reminder_tracker.c` (see "Reminders").
 - `schedule_format_reminder()` builds the reminder text with only the names
   and quantities, e.g. `Erinnerung: Bitte jetzt einnehmen: 2x Medikament A,
   1x Medikament B` (Requirements 1.11, 4.5).
@@ -52,10 +56,18 @@ text.
 
 ## Reminders
 
-- The clock is injected: `schedule_check_due()` gets the previous and the
-  current local time of day from the caller (in the gateway
-  `src/gateway/reminder_tracker.c`, which converts the synchronised Unix
-  time into Austrian local time).
+- The gateway decides when a reminder is due with
+  `reminder_tracker_next_due()` (`src/gateway/reminder_tracker.c`). It
+  converts the synchronised Unix time into Austrian local time, searches the
+  intake times of this module's `schedule_t` itself and reports each intake
+  time once, also across midnight and after an NTP correction back in time
+  (Requirement 1.11; `reminder_tracker_tests`). It does not call
+  `schedule_check_due()`.
+- Deviation (not used in production): Chapter 2, Section 2.1 names
+  `schedule_check_due()` for this check. The function exists with an
+  injected clock (previous and current local time of day) and is covered by
+  `schedule_tests`, but production uses `reminder_tracker_next_due()`,
+  because it also keeps the local day and handles time running back.
 - Sending is a callback: the gateway queues the text with `notifier_post()`;
   the notifier thread sends it with the injected send function
   (`main_send_telegram()` in `main.c`, which calls `telegram_send_message()`).
@@ -70,8 +82,9 @@ text.
 - JSON parsing uses json-c (https://github.com/json-c/json-c). Install
   `libjson-c-dev` on the Raspberry Pi. json-c allocates memory internally;
   parsing happens once at start-up, outside the safety-critical runtime path.
-- Times are seconds since **local** midnight. The caller must convert the NTP
-  (UTC) system time to local time before calling `schedule_check_due()`.
+- Times are seconds since **local** midnight. A caller of
+  `schedule_check_due()` must convert the NTP (UTC) system time to local
+  time first (`reminder_tracker_next_due()` does this itself).
 - Local time is **Austrian time (CET/CEST)**. The ESP32 converts the received
   Unix time with the same rule (`code/esp32/components/wall_clock`), so the
   intake times in the configuration file must be Austrian local time too.

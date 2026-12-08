@@ -15,6 +15,11 @@ reachable" for the heartbeat timeout (Requirement 3.5), come from
 `alerts.c`. HTTPS only is set with `CURLOPT_PROTOCOLS_STR` (libcurl 7.85 or
 newer; the older `CURLOPT_PROTOCOLS` is deprecated).
 
+Deviation (name only, behaviour as specified): Design Document, Chapter 2,
+Section 2.1 names `telegram_send()`; the implementation is
+`telegram_send_message()` (and `telegram_send_message_with_time()`). The
+function was not renamed.
+
 Example call:
 
 ```c

@@ -27,6 +27,13 @@ and always terminated), so `bluez_central.c` no longer needs `<stdio.h>`
 (MISRA C:2012 Rule 21.6). Every call site already checked the length
 before copying, so nothing is truncated in practice.
 
+Deviation (names only, behaviour as specified): Design Document, Chapter 2,
+Section 2.1 names `bt_send()` and `bt_receive()`. On the Raspberry Pi,
+sending is `ble_central_send()` and `ble_central_secure_send_payload()`;
+there is no receive function, received and decrypted messages are delivered
+to the `on_message` callback of `ble_central_config_t` (in the gateway
+`message_dispatch_on_message()`). The functions were not renamed.
+
 The worker owns its system-D-Bus connection and uses BlueZ ObjectManager,
 Adapter1, Device1, GattCharacteristic1, and Properties signals. It retries
 failed connections every five seconds until stopped. The CMake build therefore

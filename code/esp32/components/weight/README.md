@@ -21,7 +21,9 @@ The 10-second recheck and the fault/resume decisions after
 `WEIGHT_MEASURE_SENSOR_FAULT` are handled by the `sensor_fault` component
 (Requirements 2.6 and 2.7). The application remains responsible for the
 fault indication (LED) and reporting, calibration persistence, and filling
-checks.
+checks. The filling check named `weight_check_filling()` in the Design
+Document (Chapter 2, Section 2.1) is `dosing_filling_is_correct()` in
+`components/dosing` (see the deviations in its README).
 
 `weight_in_range()` checks a (stable) weight against -5 g to 100 g, both
 included (Requirement 2.3). `weight_measure_stable()` measures until the

@@ -91,6 +91,20 @@ if the secure-channel handshake does not finish within 15 seconds.
   only runs short GATT/GAP callbacks and the handshake; the application
   logic of the BLE thread (task 18, step C) runs in its own task with
   priority 4 ("medium").
+- **Function names (names only, behaviour as specified):** Chapter 2,
+  Section 2.1 names `bt_send()` and `bt_receive()`. On the ESP32, sending is
+  `ble_secure_transport_send()` (and `ble_secure_transport_send_from_task()`
+  from application tasks); there is no receive function, received and
+  decrypted messages are delivered to the `on_message` callback given to
+  `ble_secure_transport_start()`. The functions were not renamed.
+- **mbedTLS ECDH call:** Chapter 2, Section 2.2 names
+  `mbedtls_ecdh_calc_secret()`. `secure_channel_mbedtls.c` computes the
+  shared secret with `mbedtls_ecdh_compute_shared()` (after
+  `mbedtls_ecp_check_pubkey()` on the peer key), the lower-level function of
+  the same mbedTLS ECDH module that works directly on the group, the own
+  private key and the peer point. The result (the P-256 shared secret) is
+  the same; only the function name differs. The GCM and HKDF calls are the
+  ones named in the Design Document.
 - **Host task stack:** 6144 bytes instead of the default 4096
   (`CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE` in `sdkconfig.defaults` and
   `sdkconfig`), because the ECDHE/PSK handshake runs in this task. The

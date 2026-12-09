@@ -520,8 +520,10 @@ schedule, the tablet weight, the BLE address or the PSK. (EoP card: Tampering 6)
 \textbf{Assessment.} L = 1, I = 3, risk = 3. Access to the gateway account
 or root is required. A changed target weight leads to wrong evaluations.
 
-\textbf{Mitigation.} Partially mitigated: file permissions 600 and owner
-are checked on loading (Requirement 4.6), and the content is validated
+\textbf{Mitigation.} Partially mitigated: on loading, the configuration
+file must be owned by the user that runs the gateway and must have no
+permissions for group or others, i.e.\ mode 0600 or stricter
+(Requirement 4.6), and the content is validated
 strictly (strict JSON, BLE address and PSK format, token alphabet, at most
 16 intakes, total weight of the day at most 100\,g, no intake window
 touching the hour 02:00--03:00 of the time change). An invalid schedule is
@@ -620,11 +622,13 @@ define the account the gateway runs under; the README only requires that
 the configuration file is owned by the user that runs the gateway and
 recommends starting it after \texttt{time-sync.target}. In the end-to-end
 test on 2026-12-07, the gateway was started manually as root
-(\texttt{sudo}), so a memory error would at the moment give an attacker
+(\texttt{sudo}), so in that set-up a memory error would give an attacker
 root privileges on the Raspberry Pi. For operation, the gateway should run
 under a dedicated service account that owns the configuration file and is a
 member of the group \texttt{bluetooth} (D-Bus access to BlueZ), not as
-root.
+root. On 2026-12-09 the gateway was verified on the hardware to run as a
+non-root user in the group \texttt{bluetooth}, with the configuration file
+owned by that user.
 
 \subsubsection*{S5 -- Forged Telegram server (Spoofing)}
 \textbf{Threat.} An attacker in the network redirects the HTTPS connection

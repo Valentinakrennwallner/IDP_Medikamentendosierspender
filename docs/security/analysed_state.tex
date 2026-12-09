@@ -77,8 +77,12 @@ mapping and the Telegram sending thread). Host tests cover the modules of
 both devices, the interoperability of the two secure-channel backends and a
 loopback integration test of the gateway and the ESP32 logic. The
 end-to-end test with the ESP32, the scale and the Raspberry Pi passed on
-2026-12-07 (\texttt{docs/tasklist.md}, task 27). Some scenarios still need
-a test on the hardware, among them power loss, jamming, the day end with
-the Raspberry Pi and the red LED held during deep sleep; they are listed in
-\texttt{docs/hardware-test-plan.md}. The SBOM of the gateway is the SBOM of
+2026-12-07 (\texttt{docs/tasklist.md}, task 27); the day end with the
+Raspberry Pi and the red LED held during deep sleep passed on the hardware
+on 2026-12-09. Some scenarios still need a test on the hardware, among them
+power loss and jamming; they are listed in
+\texttt{docs/hardware-test-plan.md}. The hardware test on 2026-12-09 also
+found availability issues of the prototype (for example, the gateway does
+not reconnect after the day end without a restart); they are listed as
+known issues in \texttt{docs/hardware-test-plan.md}. The SBOM of the gateway is the SBOM of
 the integrated binary.

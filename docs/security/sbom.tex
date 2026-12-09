@@ -170,7 +170,8 @@ Telegram API only through libcurl, and \texttt{telegram.c} does not set
 to fetch an ECH configuration); the default of libcurl is ECH disabled. In
 addition, the libcurl package of Ubuntu (\texttt{8.18.0-1ubuntu2.8}, OpenSSL
 flavour) is built without ECH support: \texttt{curl -V} of the same package
-version (checked on amd64) does not list the feature ``ECH''. The secure channel to the ESP32
+version (checked on amd64 and confirmed on the Raspberry Pi on 2026-12-09)
+does not list the feature ``ECH''. The secure channel to the ESP32
 does not use TLS. The certificate of the Telegram API is therefore checked
 against \texttt{api.telegram.org} as before (Threat S5). The package will be
 updated with \texttt{apt} as soon as Ubuntu releases a fix; if libcurl

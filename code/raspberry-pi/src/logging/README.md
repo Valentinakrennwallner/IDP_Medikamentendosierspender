@@ -106,6 +106,6 @@ init/shutdown lifecycle. All waits in the test are bounded.
 
 - MISRA screening: `<signal.h>` (Rule 21.5, for blocking `SIGPIPE`) and
   `<time.h>` (Rule 21.10) are covered by Required deviation records in
-  `docs/misra-deviations.md` (group approval pending). Their findings stay
+  `docs/misra-deviations.md` (approved by the group 2026-12-09). Their findings stay
   visible in the screening report.
 - The other gateway modules do not call the logging API yet.

@@ -92,7 +92,7 @@ Columns:
 | 5.2 | Timestamp, module, level in every message | `logging.c`, `app_log_entry.c` | `logging_tests`, `app_log_tests` | HW | |
 | 5.3 | Start-up message with software version | `log_init()`; `app_log_init()` | `logging_tests`, `app_log_tests` | HW ("Firmware started, version 0.1.0") | |
 | 5.4 | Logging in lowest-priority thread, never blocks, continues without logging | `logging.c` (`SCHED_IDLE` thread, queue); `app_log_esp32.c` (priority 2) | `logging_tests` | HW; open: board check of the flush before deep sleep/restart | `app_log_flush()` is implemented and called before deep sleep (`esp-main/day_end_sequence.c`) and before the restarts after calibration and PSK commissioning (`esp-main/app_main.c`); only the check on the board is open (task 5) |
-| 6.1 | C according to MISRA C | all production code; `code/tests/misra/check.cmake` | `misra_c_screening`, `misra_deviation_list` | - | Screening is a subset (cppcheck addon). Open findings and deviations: `docs/misra-deviations.md`; Rule 21.3 (`calloc`/`free`) in `bluez_central.c` is recorded there as a Required deviation (group approval pending) |
+| 6.1 | C according to MISRA C | all production code; `code/tests/misra/check.cmake` | `misra_c_screening`, `misra_deviation_list` | - | Screening is a subset (cppcheck addon). Open findings and deviations: `docs/misra-deviations.md`; Rule 21.3 (`calloc`/`free`) in `bluez_central.c` is recorded there as a Required deviation (approved by the group 2026-12-09) |
 | 6.2 | Source and Design Document in the shared Git repository | repository, `docs/design/` | - | - | Fulfilled by the repository itself |
 
 ## Deviations and gaps at a glance
@@ -150,7 +150,8 @@ Gaps (not implemented, not tested, or open decision):
   repeated Telegram warnings (K4), noise in the range of the tolerance (K5),
   no reminder for an intake already past at start-up (K6); see
   `docs/hardware-test-plan.md`, "Known issues (hardware test 2026-12-09)".
-- Requirement 6.1: open MISRA findings and deviation records awaiting group
-  approval (`docs/misra-deviations.md`).
+- Requirement 6.1: open MISRA findings (`docs/misra-deviations.md`); the
+  Required deviation records (Rules 21.3, 21.5, 21.10) were approved by the
+  group on 2026-12-09.
 - BLE fragmentation and MTU handling: not covered by any host test (the
   loopback test carries whole messages).

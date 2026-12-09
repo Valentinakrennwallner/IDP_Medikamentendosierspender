@@ -109,3 +109,4 @@ The LLM prompts below were used with auto-selected Github Copilot standard model
 - Resolve the open verification items of the getting-started guide, correct a location in the traceability matrix and ignore the generated security PDF start.pdf (Claude, Claude Opus 5.5)
 - Adapt the raw UTF-8 check of schedule_test.c to the platform-dependent json-c behaviour (x86 rejects, arm64 accepts), correct the umlaut documentation and restore broken \uXXXX examples, note the test change in the security document (Claude, Claude Opus 5.5)
 - Document the hardware test of 2026-12-09: passed items in the hardware test plan, known issues K1-K8 (with code causes where confirmed), demo, recalibration and log-line notes in the getting-started guide, references in tasklist and traceability (Claude, Claude Opus 5.5)
+- Record the group approval (2026-12-09) of the Required MISRA deviations for Rules 21.3, 21.5 and 21.10 and remove the pending notes (Claude, Claude Opus 5.5)

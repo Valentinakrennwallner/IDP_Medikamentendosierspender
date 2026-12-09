@@ -210,7 +210,7 @@ runs on the ESP32 and does not depend on these files.
 - The screening keeps reporting every 21.10 finding; a finding in a file
   not listed above is a violation.
 
-**Approved by:** _pending: group approval (names, date)_
+**Approved by:** Valentina Krennwallner, Klaus Johannes Rusch, Johannes Graf (2026-12-09)
 
 ## Required deviation: Rule 21.5 - the standard header file `<signal.h>`
 
@@ -260,7 +260,7 @@ hide a signal another module relies on.
 - The screening keeps reporting every 21.5 finding; a finding in a file not
   listed above is a violation.
 
-**Approved by:** _pending: group approval (names, date)_
+**Approved by:** Valentina Krennwallner, Klaus Johannes Rusch, Johannes Graf (2026-12-09)
 
 ## Required deviation: Rule 21.3 - `calloc` and `free` in `bluez_central.c`
 
@@ -308,7 +308,7 @@ fragmentation or growth over time.
   `struct ble_central` inside `bluez_central.c` (one central per process,
   like the static session pool of the secure channels).
 
-**Approved by:** _pending: group approval (names, date)_
+**Approved by:** Valentina Krennwallner, Klaus Johannes Rusch, Johannes Graf (2026-12-09)
 
 ## Open screening findings (2026-11-19)
 
@@ -345,12 +345,12 @@ headers are given to cppcheck.
 | 17.7 | 1 | Fix: `main()` ignores the result of `puts()`. Fixed (2026-11-20): `main()` prints the start-up message through the logging module. | `main.c:6` |
 | 21.14 | 4 | Fix: `memcmp()` compares the 4-byte `"MDP1"` magic; use a byte array. | `secure_channel_mbedtls.c:399`, `:510`; `secure_channel.c:337`, `:724` |
 | 8.4 | 1 | Fix: `app_main()` has no prior declaration. | `app_main.c:7` |
-| 21.3 | 7 | Fixed in both secure channels (2026-11-20): session state is a static pool, see below. Fixed in `telegram.c` (2026-12-08, task 3): fixed request buffers. `bluez_central.c` (4 findings 2026-12-08): covered by the Required deviation record "Rule 21.3 - `calloc` and `free` in `bluez_central.c`" above (approval pending). | `bluez_central.c:1399`, `:1406`, `:1412`, `:1498` |
+| 21.3 | 7 | Fixed in both secure channels (2026-11-20): session state is a static pool, see below. Fixed in `telegram.c` (2026-12-08, task 3): fixed request buffers. `bluez_central.c` (4 findings 2026-12-08): covered by the Required deviation record "Rule 21.3 - `calloc` and `free` in `bluez_central.c`" above (approved 2026-12-09). | `bluez_central.c:1399`, `:1406`, `:1412`, `:1498` |
 | 21.6 | 4 | **Fixed** (2026-12-08, task 3), no deviation. `main.c` (2026-11-20); `time_sync.c` reads and writes the last valid time with `open()`/`read()`/`write()` and formats/parses the number itself; `bluez_central.c` and `telegram.c` use `bounded_text_copy()`/`bounded_text_append()` (`src/text`) instead of `snprintf()`. The logging module writes with `write()` and formats numbers itself. No production file of the gateway includes `<stdio.h>` any more; the screening reports 0 findings for 21.6. Remaining uses are in test code only. | was `bluez_central.c:10`, `telegram.c:9`, `time_sync.c:5` |
-| 21.10 | 7 | Covered by the record "Required deviation: Rule 21.10" above (2026-11-20, approval pending). Findings stay visible in the screening. Count updated 2026-12-05. | `bluez_central.c:14`, `telegram.c:12`, `logging.c:27`, `ntp_clock.c:11`, `time_service.c:12`, `notifier.c:11`, `main.c:21` (task 27) |
+| 21.10 | 7 | Covered by the record "Required deviation: Rule 21.10" above (2026-11-20, approved 2026-12-09). Findings stay visible in the screening. Count updated 2026-12-05. | `bluez_central.c:14`, `telegram.c:12`, `logging.c:27`, `ntp_clock.c:11`, `time_service.c:12`, `notifier.c:11`, `main.c:21` (task 27) |
 | 21.1 | 1 | Fix: pass `_POSIX_C_SOURCE` as a compile definition in CMake instead of `#define`. | `bluez_central.c:1` |
 | 22.10 | 5 | Probably a false positive: `errno` is tested right after `write()` and `read()`, which set it (POSIX `read()` and `write()` set `errno` when they return -1, and `errno` is only read in that case). Needs review. Count updated 2026-12-08: `strtoimax()` in `time_sync.c` was removed (task 3), its new `read()` and `write()` loops use the same pattern. | `time_sync.c:269`, `:300` (task 3), `schedule.c:444`, `logging.c:101`, `device_config.c:378` (`device_config_read_all()`, task 27) |
-| 21.5 | 2 | Covered by the record "Required deviation: Rule 21.5" above (2026-11-20, approval pending). Findings stay visible in the screening. Count checked 2026-12-05. | `logging.c:25`, `main.c:15` (task 27) |
+| 21.5 | 2 | Covered by the record "Required deviation: Rule 21.5" above (2026-11-20, approved 2026-12-09). Findings stay visible in the screening. Count checked 2026-12-05. | `logging.c:25`, `main.c:15` (task 27) |
 | 7.4 | 5 | Probably a false positive: `char x[] = "..."` copies the literal into an array. Needs review. | `secure_channel.c:118`, `:119`, `:152`, `:191`, `:263` |
 | 7.2 | 1 | Artefact: `UINT64_C()` adds the suffix once `<stdint.h>` is visible. | `startup_message.c:16` |
 | 9.5 | 2 | Probably a false positive: the designators initialise struct members, not array elements. | `ble_secure_transport.c:416`, `:427` |

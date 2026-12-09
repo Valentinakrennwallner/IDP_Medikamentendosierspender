@@ -101,8 +101,9 @@ argument errors, buffer too small, 16 intakes accepted and 17 rejected, the
 encoded STARTUP message holds no medication names or ids),
 `schedule_check_due()` (also argument errors), `schedule_format_reminder()`
 (exact text, longest possible reminder within `NOTIFIER_TEXT_CAPACITY`,
-exact buffer boundary, escaped umlauts as UTF-8 and unescaped UTF-8
-rejected, argument errors), the file checks of `schedule_load()` (mode 600,
+exact buffer boundary, escaped umlauts as UTF-8, unescaped UTF-8 rejected
+where `char` is signed (x86) and accepted with the UTF-8 name in the
+reminder where it is unsigned (arm64, Raspberry Pi), argument errors), the file checks of `schedule_load()` (mode 600,
 group/other access, symbolic link, missing file, invalid JSON, empty file,
 invalid content, directory, and another owner when the test runs as root)
 and the example configuration.

@@ -8,16 +8,21 @@ refuses a file that the group or others can read.
 
 ## Non-ASCII characters
 
-The file is parsed in strict JSON mode and must contain only ASCII bytes.
-Write every other character, for example an umlaut in a medication name,
-as a `\uXXXX` escape:
+The file is parsed in strict JSON mode. Write every character outside
+ASCII, for example an umlaut in a medication name, as a `\uXXXX` escape;
+this works on every platform:
 
 ```json
-{ "id": "vitamin-d", "name": "Vitamin D Präparat", "tablet_weight_g": 0.25 }
+{ "id": "vitamin-d", "name": "Vitamin D Pr\u00e4parat", "tablet_weight_g": 0.25 }
 ```
 
-Common escapes: `ä` ä, `ö` ö, `ü` ü, `Ä` Ä, `Ö` Ö,
-`Ü` Ü, `ß` ß. A raw umlaut makes the gateway reject the whole file at
-start-up; it does not start and sends no Telegram warning, because the bot
-token is read from the same file. JSON has no comments, so this note is kept here
+Common escapes: `\u00e4` ä, `\u00f6` ö, `\u00fc` ü, `\u00c4` Ä, `\u00d6` Ö,
+`\u00dc` Ü, `\u00df` ß.
+
+Raw (unescaped) umlauts depend on the platform (json-c tests for control
+characters on the plain `char` value): on x86 hosts (signed `char`) they
+make the whole file invalid, so the gateway does not start and sends no
+Telegram warning, because the bot token is read from the same file; on the
+Raspberry Pi (arm64, unsigned `char`, verified with json-c 0.18) they are
+accepted. Always use the escapes. JSON has no comments, so this note is kept here
 instead of in the example file.

@@ -49,10 +49,13 @@ A configuration is rejected if any of these is violated:
   The rule applies every day, because the schedule is the same every day.
 - Daily total at most 100 g (load cell capacity).
 
-The file is parsed in json-c strict mode, which also rejects unescaped
-non-ASCII bytes. Names with umlauts must be written with JSON escapes, e.g.
-`"Pr\u00e4parat"` for "Präparat"; the reminder then contains the UTF-8
-text.
+The file is parsed in json-c strict mode. Write names with umlauts with
+JSON escapes, e.g. `"Pr\u00e4parat"` for "Präparat"; the reminder then
+contains the UTF-8 text. This works on every platform. Unescaped non-ASCII
+bytes depend on the platform: json-c tests for control characters on the
+plain `char` value, so they are rejected where `char` is signed (x86 hosts)
+and accepted where it is unsigned (arm64, the Raspberry Pi; verified with
+json-c 0.18). See `code/raspberry-pi/README.md`.
 
 ## Reminders
 

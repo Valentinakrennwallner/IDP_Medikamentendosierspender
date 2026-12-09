@@ -104,4 +104,8 @@ The LLM prompts below were used with auto-selected Github Copilot standard model
 - Build a minimal standalone esp32 application under /utils to read the weight sensor and display the value on stdout
 - Build another utility that flashes the red, green and blue LCDs in an infite loop, under utils as well
 - Reword the later-commits sentence in the security document (weight component build dependency, bench utility utils/esp32-weight/), rebuild the PDF (Claude, Claude Opus 5.5)
-- Document the remaining function-name differences, the config file permission rule, the unused schedule_check_due() and the schedule load before valid time; update the traceability matrix (Claude, Claude Opus 5.5)
+- Document the remaining function-name differences, the config file permission rule, the unused schedule_check_due() and the schedule load before valid time; update the traceability matrix (Claude, Claude Opus 5.5)- Reword the later-commits sentence of the security document (weight and led build files, bench utilities), rebuild its PDF and remove the duplicate start.pdf (Claude, Claude Opus 5.5)
+- Write the handover guide docs/GETTING_STARTED.md and link it from the root README (Claude, Claude Opus 5.5)
+- Resolve the open verification items of the getting-started guide, correct a location in the traceability matrix and ignore the generated security PDF start.pdf (Claude, Claude Opus 5.5)
+- Adapt the raw UTF-8 check of schedule_test.c to the platform-dependent json-c behaviour (x86 rejects, arm64 accepts), correct the umlaut documentation and restore broken \uXXXX examples, note the test change in the security document (Claude, Claude Opus 5.5)
+- Document the hardware test of 2026-12-09: passed items in the hardware test plan, known issues K1-K8 (with code causes where confirmed), demo, recalibration and log-line notes in the getting-started guide, references in tasklist and traceability (Claude, Claude Opus 5.5)

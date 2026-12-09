@@ -28,3 +28,5 @@ code/esp32/sdkconfig.old
 code/raspberry-pi/build/
 code/raspberry-pi/build-host-checks/
 code/raspberry-pi/config/device.json
+docs/security/start.pdf
+code/esp32/.vscode/

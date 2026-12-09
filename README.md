@@ -1,5 +1,8 @@
 # Medication dispenser
 
+> **New to the project? Start here: [Getting started](docs/GETTING_STARTED.md)**
+> (hardware, wiring, first start, test day, host tests, troubleshooting).
+
 The implementation lives under `code/`, with ESP32 firmware, a Raspberry Pi
 gateway, and shared protocol documentation. See [the design specification](docs/design/start.pdf)
 for system behavior and safety/security requirements.

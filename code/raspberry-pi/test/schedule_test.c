@@ -5,6 +5,7 @@
 /* Only for NOTIFIER_TEXT_CAPACITY (longest text the Telegram queue takes). */
 #include "../src/notifications/notifier.h"
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -456,13 +457,14 @@ static int test_format_reminder(void)
  * Requirements 1.11 and 4.5: limits of the reminder text. The longest
  * possible reminder (8 medications, quantity 100, names of 63 characters)
  * fits the Telegram queue; the buffer boundary is exact; escaped umlauts
- * reach the text as UTF-8; invalid arguments are rejected; schedule_check_due() rejects
+ * reach the text as UTF-8; raw UTF-8 bytes are handled as json-c does on
+ * this platform; invalid arguments are rejected; schedule_check_due() rejects
  * invalid arguments.
  */
 static int test_reminder_limits(void)
 {
     static char config[4096];
-    /* Non-ASCII characters must be written as \uXXXX escapes (json-c strict mode). */
+    /* Non-ASCII characters as \uXXXX escapes work on every platform. */
     static const char utf8_config[] =
         "{\"medications\": [{\"id\": \"a\", \"name\": \"Pr\\u00e4parat\", \"tablet_weight_g\": 0.1}],"
         "\"intakes\": [{\"time\": \"07:00\", \"medications\": [{\"id\": \"a\", \"quantity\": 2}]}]}";
@@ -518,10 +520,30 @@ static int test_reminder_limits(void)
     }
     /*
      * Names with umlauts: the \u00e4 escape gives the UTF-8 bytes in the
-     * reminder; unescaped UTF-8 bytes are rejected by the strict parser.
+     * reminder on every platform.
+     *
+     * Unescaped UTF-8 bytes depend on the platform: json-c in strict mode
+     * (JSON_TOKENER_STRICT) rejects control characters with a test on the
+     * plain char value. Where char is signed (x86), bytes >= 0x80 are
+     * negative and count as control characters, so the raw name is a parse
+     * error. Where char is unsigned (arm64, the Raspberry Pi), the same bytes
+     * pass and the name reaches the reminder unchanged (verified on the Pi
+     * with json-c 0.18). The production code is the same on both.
      */
-    if ((parse_text(raw_utf8_config, &schedule) != SCHEDULE_RESULT_PARSE_ERROR) ||
-        (parse_text(utf8_config, &schedule) != SCHEDULE_RESULT_OK) ||
+    if (CHAR_MIN < 0)
+    {
+        if (parse_text(raw_utf8_config, &schedule) != SCHEDULE_RESULT_PARSE_ERROR)
+        {
+            return 1;
+        }
+    }
+    else if ((parse_text(raw_utf8_config, &schedule) != SCHEDULE_RESULT_OK) ||
+             (schedule_format_reminder(&schedule, 0U, text, sizeof(text)) != SCHEDULE_RESULT_OK) ||
+             (strcmp(text, utf8_text) != 0))
+    {
+        return 1;
+    }
+    if ((parse_text(utf8_config, &schedule) != SCHEDULE_RESULT_OK) ||
         (schedule_format_reminder(&schedule, 0U, text, sizeof(text)) != SCHEDULE_RESULT_OK) ||
         (strcmp(text, utf8_text) != 0))
     {

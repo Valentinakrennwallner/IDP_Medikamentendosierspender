@@ -45,7 +45,7 @@ To work on a task: give the AI the preamble plus the task prompt, review the res
 | 13 | Expected-weight table | ESP32 | done (ESP32, hardware-tested) |
 | 14 | Dose evaluation | ESP32 | done (ESP32, hardware-tested); end-to-end test with Pi 2026-12-07 (task 27): chain passed, result "wrong amount" due to the tolerance (known limitation, see task 1); open decision: tablet weight for blue |
 | 15 | Result reporting and buffering | ESP32 | done (Valentina) |
-| 16 | Day end and deep sleep | ESP32 | done (Valentina, ESP32, hardware-tested); day end with Pi not yet tested on the hardware (see docs/hardware-test-plan.md) |
+| 16 | Day end and deep sleep | ESP32 | done (Valentina, ESP32, hardware-tested); day end with Pi passed on the hardware 2026-12-09; known issue K1: no reconnect after the day end (see docs/hardware-test-plan.md) |
 | 17 | PSK commissioning | ESP32 | done (Valentina) |
 | 18 | Start-up connection | ESP32 | done (Valentina) - hardware-tested without Pi; end-to-end test with Pi passed 2026-12-07 (task 27) |
 | 19 | Heartbeat and reconnect task | ESP32 | done (Valentina, ESP32, host-tested); end-to-end test with Pi passed 2026-12-07 (task 27) |
@@ -299,7 +299,7 @@ Result reporting and buffering. "Add a fixed-size ring buffer of results (3.2). 
 - Known limitation: the Raspberry Pi does not acknowledge reports, so a report lost on the air when the connection breaks is not resent (see the component README).
 - Follow-up: the BLE transport provides the send function and calls `report_buffer_service_flush()` after every (re)connect (tasks 18, 19); the dose evaluation queues the RESULT reports (task 21).
 
-### 16. Day end and deep sleep — done (Valentina, ESP32, hardware-tested); day end with Pi not yet tested on the hardware (see docs/hardware-test-plan.md)
+### 16. Day end and deep sleep — done (Valentina, ESP32, hardware-tested); day end with Pi passed on the hardware 2026-12-09; known issue K1: no reconnect after the day end (see docs/hardware-test-plan.md)
 Prompt (original, unchanged):
 
 ```text
@@ -443,6 +443,13 @@ Raspberry Pi Reminders. Add schedule_check_due() and the reminder text (names an
   (`"Präparat"` gives "invalid configuration"); they must be written as
   `"Pr\u00e4parat"`. Documented in `code/raspberry-pi/src/schedule/README.md`,
   behaviour not changed (open decision).
+- Correction (2026-12-09, test on the Raspberry Pi with json-c 0.18): the
+  rejection of unescaped umlauts depends on the platform. json-c strict mode
+  tests for control characters on the plain `char` value; on x86 (signed
+  `char`) bytes >= 0x80 are rejected, on arm64 (unsigned `char`, the
+  Raspberry Pi) raw umlauts are accepted. The host test in `schedule_test.c`
+  now expects the platform's behaviour (`CHAR_MIN`); production code
+  unchanged. Escapes (`\uXXXX`) work everywhere and stay the recommendation.
 
 ### 25. NTP integration — done (Johannes, with task 27 step 2)
 Prompt (original, unchanged):
@@ -487,6 +494,7 @@ Raspberry Pi Gateway main. Wire main(): logging, config, time sync, BLE central,
   - Telegram reminder exactly at the intake time in Austrian local time, name and quantity only (Requirements 1.11, 4.5): passed
   - intake: coin removed after the reminder, RESULT received and mapped to the German warning text; the result was "falsche Menge" (Requirement 1.6): chain passed, measured removal outside the tolerance
 - Findings for the team: (a) the dose tolerance of 50 mg (`DOSING_TOLERANCE_MILLIGRAMS`) is very tight for the prototype mechanics (load cell fixed with tape, calibrated with one coin); with two 1-cent coins (4.6 g) the filling was never accepted, with the calibration coin (7.5 g) it was, and the removal of the coin was rated "wrong amount"; a firm mounting, a calibration with a heavier reference or a larger tolerance should be decided; (b) the ESP32 takes the schedule only at its first connection of the day and afterwards only the time ("Time updated after reconnect"), so after a change of `device.json` the ESP32 must be restarted; (c) intermittent HX711 sensor faults with loose breadboard contacts of the load cell wires; (d) GPIO 33/32 for the HX711 (see (1) above): deviation documented in `code/esp32/components/weight/README.md`.
+- Hardware test of the current `main` (2026-12-09, gateway built from `0888fff` on the Pi as a non-root user, ESP32 flashed from the same tree): reminder, taken, wrong amount, unscheduled removal, missed last dose, day end with the Pi, LED hold in deep sleep and wake-up only on EN passed. Known issues K1-K8 (not fixed), e.g. K1: the gateway does not reconnect after the day end (restart it before pressing EN), K5: noise of 50-100 mg in the range of the tolerance; see `docs/hardware-test-plan.md`, "Known issues (hardware test 2026-12-09)".
 
 ### 28. Loopback integration test — done
 Prompt (original, unchanged):
@@ -594,9 +602,11 @@ Verification and release Crypto review package. Prepare the independent review p
   fragment data to `ATT_MTU - 3 - 8` below 191. Both implementations use fixed
   180-byte fragment data and require MTU 191 (behaviour unchanged); the text
   must be clarified by the team.
-- Umlauts in the configuration file (task 24): json-c strict mode rejects
-  unescaped non-ASCII bytes, so `"Präparat"` makes the whole configuration
-  invalid; `"Pr\u00e4parat"` works. Keep strict mode and document it
+- Umlauts in the configuration file (task 24): on x86 hosts json-c strict
+  mode rejects unescaped non-ASCII bytes, so `"Präparat"` makes the whole
+  configuration invalid, while on the Raspberry Pi (arm64, unsigned `char`)
+  it is accepted (platform-dependent, verified 2026-12-09);
+  `"Pr\u00e4parat"` works everywhere. Keep strict mode and document it
   (current state) or accept UTF-8 (e.g. without `JSON_TOKENER_STRICT` but
   with `JSON_TOKENER_VALIDATE_UTF8`, which also relaxes other rules).
 - After the system runs: walk through the Design Document manually and compare

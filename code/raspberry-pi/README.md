@@ -48,12 +48,19 @@ permissions at startup before using it.
 
 ### Non-ASCII characters in the configuration file
 
-The configuration file is parsed in strict JSON mode (json-c), which
-rejects unescaped non-ASCII bytes. Write every character outside ASCII,
-for example the umlauts in a medication name, as a `\uXXXX` escape. A raw
-umlaut makes the device part of the file invalid (`device_config_load()`
-reads the same file first), so the gateway does not start, and without a
-loaded bot token it cannot send a Telegram warning:
+The configuration file is parsed in strict JSON mode (json-c). Write every
+character outside ASCII, for example the umlauts in a medication name, as a
+`\uXXXX` escape; this works on every platform and is the recommendation.
+
+Raw (unescaped) UTF-8 bytes behave differently depending on the platform,
+with the same code: json-c's strict mode tests for control characters on
+the plain `char` value. Where `char` is signed (x86 hosts, e.g. WSL and the
+CI), bytes >= 0x80 count as control characters, the device part of the file
+is invalid (`device_config_load()` reads the same file first), the gateway
+does not start, and without a loaded bot token it cannot send a Telegram
+warning. Where `char` is unsigned (arm64, the Raspberry Pi; verified with
+json-c 0.18), a raw umlaut is accepted and shown unchanged in the reminder.
+Do not rely on either behaviour; use the escapes:
 
 ```json
 { "id": "vitamin-d", "name": "Vitamin D Pr\u00e4parat", "tablet_weight_g": 0.25 }

@@ -21,6 +21,7 @@ __MACOSX/
 
 # ESP-IDF build output and local configuration
 code/esp32/build/
+code/esp32/log/
 code/esp32/sdkconfig
 code/esp32/sdkconfig.old
 
